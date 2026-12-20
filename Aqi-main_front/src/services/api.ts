@@ -1,0 +1,53 @@
+import { environment } from '../environments/environment';
+
+export type AqiPreviewClassification =
+  | 'MISSING_MEASUREMENT'
+  | 'UNKNOWN'
+  | 'STATISTICAL_CHECK_REQUIRED';
+
+export interface AqiDetectionPreviewRequest {
+  station_id: string;
+  city: string;
+  pm10_ug_m3: number | null;
+  neighbour_count: number;
+  is_simulation: true;
+}
+
+export interface AqiDetectionPreviewResponse {
+  station_id: string;
+  classification: AqiPreviewClassification;
+  neighbour_status: 'OK' | 'UNKNOWN';
+  neighbour_count: number;
+  pm10_ug_m3: number | null;
+  detected_at: string;
+  is_simulation: true;
+  preview_only: true;
+}
+
+const API_BASE_URL = environment.aqiApiBaseUrl.replace(/\/+$/, '');
+
+export async function previewAqiDetection(
+  payload: AqiDetectionPreviewRequest
+): Promise<AqiDetectionPreviewResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/detections/preview`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    credentials: 'omit',
+    body: JSON.stringify(payload),
+  });
+
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail =
+      typeof body === 'object' && body !== null && 'detail' in body &&
+      typeof body.detail === 'string'
+        ? body.detail
+        : `Błąd API HTTP ${response.status}`;
+    throw new Error(detail);
+  }
+
+  return body as AqiDetectionPreviewResponse;
+}

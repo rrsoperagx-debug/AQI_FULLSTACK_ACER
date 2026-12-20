@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://magister.local/schemas/v1/ingest-raw.schema.json",
+  "title": "AQI ingest raw payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pm10_ug_m3", "neighbour_status", "is_simulation"],
+  "properties": {
+    "pm10_ug_m3": {"type": ["number", "null"], "minimum": 0},
+    "neighbour_status": {"enum": ["OK", "UNKNOWN"]},
+    "is_simulation": {"type": "boolean"},
+    "measurement_period": {"type": ["string", "null"]},
+    "source_record_id": {"type": ["string", "null"]}
+  }
+}

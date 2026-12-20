@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://magister.local/schemas/v1/hitl-decision.schema.json",
+  "title": "AQI HitL decision payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "case_id",
+    "decision",
+    "operator_id",
+    "hitl_decided_at",
+    "hitl_response_ms",
+    "is_simulation"
+  ],
+  "properties": {
+    "case_id": {"type": "string", "minLength": 1},
+    "decision": {"enum": ["APPROVE", "REJECT", "ESCALATE"]},
+    "operator_id": {"type": "string", "minLength": 1},
+    "hitl_decided_at": {"type": "string", "format": "date-time"},
+    "hitl_response_ms": {"type": "number", "minimum": 0},
+    "is_simulation": {"type": "boolean"},
+    "note": {"type": ["string", "null"]}
+  }
+}

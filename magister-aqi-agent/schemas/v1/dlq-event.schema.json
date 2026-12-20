@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://magister.local/schemas/v1/dlq-event.schema.json",
+  "title": "AQI DLQ event payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "original_topic",
+    "original_partition",
+    "original_offset",
+    "consumer_group",
+    "error_code",
+    "attempt_count",
+    "is_simulation"
+  ],
+  "properties": {
+    "original_topic": {"type": "string", "minLength": 1},
+    "original_partition": {"type": "integer", "minimum": 0},
+    "original_offset": {"type": "integer", "minimum": 0},
+    "consumer_group": {"type": "string", "minLength": 1},
+    "error_code": {"type": "string", "minLength": 1},
+    "attempt_count": {"type": "integer", "minimum": 1},
+    "is_simulation": {"type": "boolean"}
+  }
+}

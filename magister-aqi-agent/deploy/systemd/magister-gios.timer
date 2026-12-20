@@ -1,0 +1,10 @@
+[Unit]
+Description=Run MAGISTER GIOŚ PM10 ingestion hourly
+
+[Timer]
+OnCalendar=*-*-* *:10:00
+Persistent=true
+Unit=magister-gios.service
+
+[Install]
+WantedBy=timers.target

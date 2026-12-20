@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://magister.local/schemas/v1/detection-event.schema.json",
+  "title": "AQI detection event payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "classification",
+    "detected_at",
+    "detection_delay_ms",
+    "is_simulation"
+  ],
+  "properties": {
+    "classification": {
+      "enum": [
+        "MISSING_MEASUREMENT",
+        "UNKNOWN",
+        "STATISTICAL_ANOMALY",
+        "STATISTICAL_CHECK_REQUIRED",
+        "VALID"
+      ]
+    },
+    "detected_at": {"type": "string", "format": "date-time"},
+    "detection_delay_ms": {"type": "number", "minimum": 0},
+    "is_simulation": {"type": "boolean"},
+    "reason_code": {"type": ["string", "null"]}
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://magister.local/schemas/v1/publication-approved.schema.json",
+  "title": "AQI publication approved payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "case_id",
+    "pm10_ug_m3",
+    "neighbour_status",
+    "classification",
+    "approved_by",
+    "approved_at",
+    "is_simulation"
+  ],
+  "properties": {
+    "case_id": {"type": "string", "minLength": 1},
+    "pm10_ug_m3": {"type": "number", "minimum": 0},
+    "neighbour_status": {"enum": ["OK", "UNKNOWN"]},
+    "classification": {
+      "enum": [
+        "VALID",
+        "STATISTICAL_ANOMALY",
+        "STATISTICAL_CHECK_REQUIRED",
+        "UNKNOWN"
+      ]
+    },
+    "approved_by": {"type": "string", "minLength": 1},
+    "approved_at": {"type": "string", "format": "date-time"},
+    "is_simulation": {"type": "boolean"}
+  }
+}

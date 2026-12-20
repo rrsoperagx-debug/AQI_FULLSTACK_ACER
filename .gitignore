@@ -1,0 +1,22 @@
+# Environment and credentials
+**/.env
+**/.env.*
+!**/.env.example
+**/secrets/
+*.key
+*.pem
+
+# Local databases and audit state
+*.sqlite
+*.sqlite-*
+**/audit-worm.jsonl
+
+# Dependency/build output
+**/node_modules/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.angular/
+**/.gmp_cache/
+**/dist/
+**/out-tsc/

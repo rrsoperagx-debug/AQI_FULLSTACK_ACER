@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://magister.local/schemas/v1/audit-event.schema.json",
+  "title": "AQI audit event payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entity_id", "action", "actor_id", "is_simulation"],
+  "properties": {
+    "entity_id": {"type": "string", "minLength": 1},
+    "action": {"type": "string", "minLength": 1},
+    "actor_id": {"type": "string", "minLength": 1},
+    "is_simulation": {"type": "boolean"},
+    "previous_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+    "record_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}
+  }
+}

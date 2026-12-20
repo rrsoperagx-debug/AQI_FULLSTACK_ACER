@@ -1,0 +1,9 @@
+[Unit]
+Description=MAGISTER GIOŚ PM10 hourly ingestion
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/MAGISTER/magister-aqi-agent
+ExecStart=%h/.local/bin/uv run python gios_schedule.py
