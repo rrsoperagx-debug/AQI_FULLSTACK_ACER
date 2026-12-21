@@ -1,4 +1,4 @@
-"""HTTP facade for a simulation-only AQI detection preview."""
+"""HTTP facade for AQI detection preview and read-only GIOŚ measurements."""
 
 import os
 import uuid
@@ -10,6 +10,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
 from agent import validate_pm10
+from gios_adapter import (
+    CITY,
+    STATION_CODE,
+    STATION_ID,
+    fetch_measurements,
+    fetch_neighbour_measurements,
+    latest_measurement,
+    neighbour_median,
+    neighbour_status,
+    neighbour_values_for_time,
+    parse_gios_time,
+)
 from schemas import validate_event
 
 
@@ -28,7 +40,7 @@ def _cors_origins() -> list[str]:
 app = FastAPI(
     title="Magister AQI Agent API",
     version="0.1.0",
-    description="Simulation-only HTTP preview for the deterministic AQI pre-check.",
+    description="Deterministic AQI preview and read-only GIOŚ PM10 measurements.",
 )
 app.add_middleware(
     CORSMiddleware,
@@ -121,4 +133,72 @@ def preview_detection(
         detected_at=result["detected_at"],
         is_simulation=True,
         preview_only=True,
+    )
+
+class LatestMeasurementResponse(BaseModel):
+    station_id: str
+    station_numeric_id: int
+    city: str
+    source: Literal["GIOŚ"]
+    parameter: Literal["PM10"]
+    unit: Literal["µg/m³"]
+    averaging_period: Literal["1h"]
+    measured_at: str
+    fetched_at: str
+    pm10_ug_m3: float | None
+    neighbour_status: Literal["OK", "UNKNOWN"]
+    neighbour_count: int
+    neighbour_median_pm10_ug_m3: float | None
+    neighbour_values_pm10_ug_m3: dict[str, float]
+    classification: Literal[
+        "MISSING_MEASUREMENT", "UNKNOWN", "STATISTICAL_CHECK_REQUIRED"
+    ]
+    is_simulation: Literal[False]
+    read_only: Literal[True]
+
+
+@app.get(
+    "/api/v1/measurements/latest",
+    response_model=LatestMeasurementResponse,
+)
+def latest_measurement_endpoint() -> LatestMeasurementResponse:
+    """Return the latest real GIOŚ PM10 slot without publishing or storing it."""
+    try:
+        measurement = latest_measurement(fetch_measurements())
+        neighbour_measurements = fetch_neighbour_measurements()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Nie udało się pobrać rzeczywistego pomiaru PM10 z GIOŚ",
+        ) from exc
+
+    measurement_time = measurement["Data"]
+    values = neighbour_values_for_time(measurement_time, neighbour_measurements)
+    status = neighbour_status(values)
+    pm10 = measurement.get("Wartość")
+    result = validate_pm10(
+        {
+            "station_id": STATION_CODE,
+            "pm10_ug_m3": pm10,
+            "neighbour_status": status,
+        }
+    )
+    return LatestMeasurementResponse(
+        station_id=STATION_CODE,
+        station_numeric_id=STATION_ID,
+        city=CITY,
+        source="GIOŚ",
+        parameter="PM10",
+        unit="µg/m³",
+        averaging_period="1h",
+        measured_at=parse_gios_time(measurement_time).isoformat(),
+        fetched_at=datetime.now(UTC).isoformat(),
+        pm10_ug_m3=pm10,
+        neighbour_status=status,
+        neighbour_count=len(values),
+        neighbour_median_pm10_ug_m3=neighbour_median(values),
+        neighbour_values_pm10_ug_m3=values,
+        classification=result["classification"],
+        is_simulation=False,
+        read_only=True,
     )

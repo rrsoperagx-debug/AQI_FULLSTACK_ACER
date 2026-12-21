@@ -93,3 +93,73 @@ def test_preview_rejects_real_data_and_unexpected_fields():
 
     assert real_data_response.status_code == 422
     assert unexpected_field_response.status_code == 422
+
+def test_latest_measurement_returns_real_gios_pm10_with_neighbours(monkeypatch):
+    import api
+
+    monkeypatch.setattr(
+        api,
+        "fetch_measurements",
+        lambda: [{"Data": "2026-12-19 16:00:00", "Wartość": 24.5}],
+    )
+    monkeypatch.setattr(
+        api,
+        "fetch_neighbour_measurements",
+        lambda: {
+            "PmGdyPorebsk": [{"Data": "2026-12-19 16:00:00", "Wartość": 30.0}],
+            "PmSopBiPlowc": [{"Data": "2026-12-19 16:00:00", "Wartość": 28.0}],
+            "PmGdaWyzwole": [{"Data": "2026-12-19 16:00:00", "Wartość": None}],
+        },
+    )
+
+    response = client.get("/api/v1/measurements/latest")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["station_id"] == "PmSlupKniazi"
+    assert body["source"] == "GIOŚ"
+    assert body["parameter"] == "PM10"
+    assert body["unit"] == "µg/m³"
+    assert body["averaging_period"] == "1h"
+    assert body["measured_at"] == "2026-12-19T15:00:00+00:00"
+    assert body["pm10_ug_m3"] == 24.5
+    assert body["neighbour_status"] == "OK"
+    assert body["neighbour_count"] == 2
+    assert body["neighbour_median_pm10_ug_m3"] == 29.0
+    assert body["classification"] == "STATISTICAL_CHECK_REQUIRED"
+    assert body["is_simulation"] is False
+    assert body["read_only"] is True
+
+
+def test_latest_measurement_preserves_null_and_unknown_neighbours(monkeypatch):
+    import api
+
+    monkeypatch.setattr(
+        api,
+        "fetch_measurements",
+        lambda: [{"Data": "2026-12-19 17:00:00", "Wartość": None}],
+    )
+    monkeypatch.setattr(api, "fetch_neighbour_measurements", lambda: {})
+
+    response = client.get("/api/v1/measurements/latest")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pm10_ug_m3"] is None
+    assert body["neighbour_status"] == "UNKNOWN"
+    assert body["neighbour_count"] == 0
+    assert body["neighbour_median_pm10_ug_m3"] is None
+    assert body["classification"] == "MISSING_MEASUREMENT"
+
+
+def test_latest_measurement_reports_gios_failure_as_502(monkeypatch):
+    import api
+
+    def fail():
+        raise RuntimeError("upstream unavailable")
+
+    monkeypatch.setattr(api, "fetch_measurements", fail)
+
+    response = client.get("/api/v1/measurements/latest")
+
+    assert response.status_code == 502
