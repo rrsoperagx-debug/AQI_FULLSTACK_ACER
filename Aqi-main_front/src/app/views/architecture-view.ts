@@ -40,6 +40,72 @@ import {
           Poniżej znajduje się pełna, rozwinięta dokumentacja techniczna gotowa do wdrożenia i włączenia do pracy inżynierskiej/magisterskiej: produkcyjny skrypt DDL dla PostgreSQL 16 + TimescaleDB z triggerami WORM, kod podpisywania Ed25519 w języku Rust, asynchroniczny Collector w Pythonie, model matematyczny Poziomu 1 i 2 oraz diagramy przepływu.
         </p>
 
+        <!-- Podgląd dokumentów projektu -->
+        <div class="mt-6 space-y-4" data-testid="architecture-documents-preview">
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Dokumenty projektu do przeczytania</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Model BPMN, konspekt pracy magisterskiej i schematy architektury pomagają zrozumieć zakres, przepływ danych i granice prototypu.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg" role="tablist" aria-label="Dokumenty projektu">
+              @for (doc of projectDocuments; track doc.id) {
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.data-testid]="'architecture-document-tab-' + doc.id"
+                  [attr.aria-selected]="selectedDocumentId() === doc.id"
+                  (click)="selectedDocumentId.set(doc.id)"
+                  [class]="
+                    selectedDocumentId() === doc.id
+                      ? 'px-3 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs cursor-pointer'
+                      : 'px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer'
+                  "
+                >
+                  {{ doc.shortLabel }}
+                </button>
+              }
+            </div>
+          </div>
+
+          @let doc = activeDocument();
+          <div class="space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+              <div>
+                <span class="font-semibold text-slate-900 dark:text-slate-100">{{ doc.title }}</span>
+                <p class="text-slate-500 dark:text-slate-400 mt-0.5">{{ doc.description }}</p>
+              </div>
+              <a
+                [href]="doc.src"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
+              >
+                <mat-icon class="!text-sm !w-4 !h-4 leading-none">open_in_new</mat-icon>
+                <span>Otwórz w nowej karcie</span>
+              </a>
+            </div>
+
+            <div class="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden bg-slate-50 dark:bg-slate-950">
+              @if (doc.kind === 'image') {
+                <img
+                  [src]="doc.src"
+                  [alt]="doc.title"
+                  class="w-full h-auto max-h-[760px] object-contain mx-auto bg-white"
+                />
+              } @else {
+                <iframe
+                  [attr.src]="doc.src"
+                  [title]="doc.title"
+                  class="w-full h-[760px] bg-white"
+                  loading="lazy"
+                ></iframe>
+              }
+            </div>
+          </div>
+        </div>
+
         <!-- Blueprint Selector Tabs -->
         <div class="mt-5 flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg" role="tablist">
           @for (bp of blueprints; track bp.id) {
@@ -733,6 +799,40 @@ export class ArchitectureView {
       src: '/assets/diagrams/rys2-model-danych-pm10-v2-1.png',
     },
   ] as const;
+
+  readonly projectDocuments = [
+    {
+      id: 'bpmn',
+      shortLabel: 'Model BPMN',
+      title: 'BPMN 2.0: proces przetwarzania i walidacji danych PM10',
+      description: 'Przepływ od pobrania PM10 z GIOŚ przez walidację Zero Trust, detekcję L1/L2, triage LLM i decyzję HitL do audytu oraz TimescaleDB.',
+      kind: 'image',
+      src: '/assets/diagrams/bpmn-proces-pm10-zero-trust.jpeg',
+    },
+    {
+      id: 'konspekt',
+      shortLabel: 'Konspekt v0.3',
+      title: 'Konspekt pracy magisterskiej v0.3',
+      description: 'Temat, cele, pytania badawcze, hipotezy, metodyka DSR, zakres prototypu i plan ewaluacji do konsultacji z promotorem.',
+      kind: 'pdf',
+      src: '/assets/docs/konspekt-pracy-magisterskiej-v0-3.pdf',
+    },
+    {
+      id: 'schematy',
+      shortLabel: 'Schematy v2.1',
+      title: 'Poprawione schematy architektury Zero Trust PM10 v2.1',
+      description: 'Przepływ komunikatu, model danych i architektura warstwowa z płaszczyzną PDP, zgodne z bieżącym prototypem.',
+      kind: 'pdf',
+      src: '/assets/docs/poprawione-schematy-zero-trust-pm10-v2-1.pdf',
+    },
+  ] as const;
+
+  readonly selectedDocumentId = signal<'bpmn' | 'konspekt' | 'schematy'>('bpmn');
+
+  readonly activeDocument = computed(() => {
+    const id = this.selectedDocumentId();
+    return this.projectDocuments.find((d) => d.id === id) ?? this.projectDocuments[0];
+  });
 
   readonly selectedDiagramId = signal<'arch' | 'proto' | 'er'>('arch');
 
