@@ -51,3 +51,44 @@ export async function previewAqiDetection(
 
   return body as AqiDetectionPreviewResponse;
 }
+export interface AqiLatestMeasurementResponse {
+  station_id: string;
+  station_numeric_id: number;
+  city: string;
+  source: 'GIOŚ';
+  parameter: 'PM10';
+  unit: 'µg/m³';
+  averaging_period: '1h';
+  measured_at: string;
+  fetched_at: string;
+  pm10_ug_m3: number | null;
+  neighbour_status: 'OK' | 'UNKNOWN';
+  neighbour_count: number;
+  neighbour_median_pm10_ug_m3: number | null;
+  neighbour_values_pm10_ug_m3: Record<string, number>;
+  classification: AqiPreviewClassification;
+  is_simulation: false;
+  read_only: true;
+}
+
+export async function fetchLatestAqiMeasurement(): Promise<AqiLatestMeasurementResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/measurements/latest`, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+    credentials: 'omit',
+  });
+
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail =
+      typeof body === 'object' && body !== null && 'detail' in body &&
+      typeof body.detail === 'string'
+        ? body.detail
+        : `Błąd API HTTP ${response.status}`;
+    throw new Error(detail);
+  }
+
+  return body as AqiLatestMeasurementResponse;
+}

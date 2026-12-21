@@ -28,7 +28,12 @@ import { MqttMtlsStatusBar } from '../components/mqtt-mtls-status-bar';
 import { RechartsLastHourAqiPanel } from '../components/recharts-last-hour-aqi-panel';
 import { GoogleMapsLoader } from '../core/google-maps-loader';
 import { TelemetryStore } from '../core/telemetry-store';
-import { AqiDetectionPreviewResponse, previewAqiDetection } from '../../services/api';
+import {
+  AqiDetectionPreviewResponse,
+  AqiLatestMeasurementResponse,
+  fetchLatestAqiMeasurement,
+  previewAqiDetection,
+} from '../../services/api';
 import {
   AnomalyRecord,
   AqiMapVisualStyle,
@@ -111,6 +116,16 @@ interface CorrelationPolylineVm {
             </button>
             <button
               type="button"
+              data-testid="dashboard-latest-gios-measurement-btn"
+              [disabled]="latestMeasurementLoading()"
+              (click)="requestLatestGiosMeasurement()"
+              class="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+            >
+              <mat-icon class="!text-base !w-4 !h-4 leading-none">sensors</mat-icon>
+              <span>{{ latestMeasurementLoading() ? 'Pobieranie z GIOŚ…' : 'Pobierz rzeczywisty PM10 z GIOŚ' }}</span>
+            </button>
+            <button
+              type="button"
               (click)="store.triggerPublicApiSync()"
               class="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -161,6 +176,33 @@ interface CorrelationPolylineVm {
         @if (backendPreviewError(); as error) {
           <p role="alert" class="my-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
             Nie udało się połączyć z API magister-aqi-agent: {{ error }}
+          </p>
+        }
+        @if (latestMeasurementLoading()) {
+          <p role="status" aria-live="polite" class="py-3 text-sm text-teal-700 dark:text-teal-300">
+            Pobieranie rzeczywistego pomiaru PM10 z GIOŚ przez magister-aqi-agent…
+          </p>
+        }
+        @if (latestMeasurementResult(); as measurement) {
+          <div
+            data-testid="dashboard-latest-gios-measurement-result"
+            role="status"
+            aria-live="polite"
+            class="my-3 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-950 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-100"
+          >
+            <strong>Rzeczywisty pomiar GIOŚ:</strong>
+            {{ measurement.city }} · {{ measurement.station_id }} ·
+            PM10: {{ measurement.pm10_ug_m3 === null ? 'brak (null)' : measurement.pm10_ug_m3 + ' ' + measurement.unit }} ·
+            {{ measurement.classification }} ·
+            sąsiedzi: {{ measurement.neighbour_count }} ({{ measurement.neighbour_status }}) ·
+            mediana sąsiadów: {{ measurement.neighbour_median_pm10_ug_m3 === null ? 'brak' : measurement.neighbour_median_pm10_ug_m3 + ' ' + measurement.unit }} ·
+            pomiar: {{ measurement.measured_at }} · okres: {{ measurement.averaging_period }}
+            <span class="ml-1">· dane rzeczywiste · tylko odczyt · bez zapisu do Kafka/WORM</span>
+          </div>
+        }
+        @if (latestMeasurementError(); as error) {
+          <p role="alert" class="my-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+            Nie udało się pobrać rzeczywistego pomiaru PM10 z GIOŚ: {{ error }}
           </p>
         }
 
@@ -2058,6 +2100,9 @@ export class DashboardView implements OnInit, OnDestroy {
   readonly backendPreviewLoading = signal(false);
   readonly backendPreviewResult = signal<AqiDetectionPreviewResponse | null>(null);
   readonly backendPreviewError = signal<string | null>(null);
+  readonly latestMeasurementLoading = signal(false);
+  readonly latestMeasurementResult = signal<AqiLatestMeasurementResponse | null>(null);
+  readonly latestMeasurementError = signal<string | null>(null);
 
   readonly heatmapMetricOptions: readonly { id: HeatmapMetricKey; label: string }[] = [
     { id: 'aqi', label: 'AQI' },
@@ -2606,6 +2651,22 @@ export class DashboardView implements OnInit, OnDestroy {
       );
     } finally {
       this.backendPreviewLoading.set(false);
+    }
+  }
+
+  async requestLatestGiosMeasurement(): Promise<void> {
+    this.latestMeasurementLoading.set(true);
+    this.latestMeasurementError.set(null);
+    this.latestMeasurementResult.set(null);
+    try {
+      const result = await fetchLatestAqiMeasurement();
+      this.latestMeasurementResult.set(result);
+    } catch (error) {
+      this.latestMeasurementError.set(
+        error instanceof Error ? error.message : 'Nieznany błąd połączenia.'
+      );
+    } finally {
+      this.latestMeasurementLoading.set(false);
     }
   }
 
