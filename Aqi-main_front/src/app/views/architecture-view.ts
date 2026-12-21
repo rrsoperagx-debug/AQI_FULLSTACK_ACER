@@ -498,10 +498,10 @@ import {
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
             <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">
-              Diagramy Architektury, Protokołu Komunikacyjnego i Schematu ER Bazy Danych
+              Diagramy architektury, przepływu komunikatu i modelu danych PM10
             </h2>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Przełączaj między trzema diagramami referencyjnymi projektu dla województwa pomorskiego.
+              Przełączaj między trzema aktualnymi diagramami referencyjnymi prototypu Zero Trust PM10 (wersja 2.1).
             </p>
           </div>
 
@@ -713,24 +713,24 @@ export class ArchitectureView {
   readonly diagrams = [
     {
       id: 'arch',
-      shortLabel: '1. Architektura 8-warstwowa',
-      title: 'System Telemetrii Jakości Powietrza (AQI) — Diagram poglądowy demonstratora v0',
-      layersSummary: 'Ustka / Słupsk / Trójmiasto → Podpis Ed25519 + mTLS → Bufor transportowy → Collector + WORM → TimescaleDB → Detekcja L1 i L2',
-      src: '/assets/aistudio/image_cb270541.png',
+      shortLabel: '1. Architektura warstwowa',
+      title: 'Rys. 3. Architektura warstwowa Zero Trust z płaszczyzną PDP',
+      layersSummary: 'GIOŚ / symulator → PEP ingestii → Kafka KRaft → L1/L2 → HitL → audyt JSONL → TimescaleDB → dashboard lokalny',
+      src: '/assets/diagrams/rys3-architektura-warstwowa-zero-trust-pm10-v2-1.png',
     },
     {
       id: 'proto',
-      shortLabel: '2. Protokół mTLS + Ed25519',
-      title: 'IoT Air Quality Sensor Telemetry — Zero Trust Communication Protocol (Demonstrator v0)',
-      layersSummary: 'Readings → Sign Payload (Ed25519) → Encrypt & Send (TLS 1.3) → Verify Client Cert → Verify Signature & Nonce → WORM & DB',
-      src: '/assets/aistudio/image_9dc195d3.png',
+      shortLabel: '2. Przepływ komunikatu',
+      title: 'Rys. 1. Przepływ komunikatu pomiarowego PM10',
+      layersSummary: 'GIOŚ / symulator → walidacja Zero Trust → Kafka / DLQ → L1/L2 → HitL → audyt → publikacja po APPROVE',
+      src: '/assets/diagrams/rys1-przeplyw-komunikatu-pm10-v2-1.png',
     },
     {
       id: 'er',
-      shortLabel: '3. Diagram ER Bazy TimescaleDB',
-      title: 'AQI Telemetry and Anomaly Detection System — Database Schema ER Diagram',
-      layersSummary: 'Tabele: stations, sensors, measurements (hypertable), signatures_audit, anomalies, spatial_correlations, worm_log_entries, api_ingest_log',
-      src: '/assets/aistudio/image_717dc2d6.png',
+      shortLabel: '3. Model danych',
+      title: 'Rys. 2. Model danych rdzenia prototypu PM10',
+      layersSummary: 'Encje: stations, sensors, measurement_events, detection_events, hitl_cases, audit_worm_entries, key_registry, approved_measurements',
+      src: '/assets/diagrams/rys2-model-danych-pm10-v2-1.png',
     },
   ] as const;
 
