@@ -87,3 +87,9 @@ def test_missing_neighbours_keep_unknown_status():
 def test_gios_event_uses_neighbour_status_ok_when_correlated():
     event = build_gios_event(measurements()[1], neighbour_measurements())
     assert event["payload"]["neighbour_status"] == "OK"
+
+
+def test_neighbour_median_rounds_float_artefacts():
+    from gios_adapter import neighbour_median
+
+    assert neighbour_median({"a": 23.0, "b": 23.4}) == 23.2

@@ -92,3 +92,61 @@ export async function fetchLatestAqiMeasurement(): Promise<AqiLatestMeasurementR
 
   return body as AqiLatestMeasurementResponse;
 }
+
+export interface AqiCoverageGap {
+  city: string;
+  station_numeric_id: number | null;
+  station_id: string | null;
+  name: string | null;
+  reason: string;
+}
+
+export interface AqiStationLatestMeasurement {
+  station_id: string;
+  station_numeric_id: number;
+  city: string;
+  name: string;
+  sensor_id: number;
+  data_status: 'AVAILABLE' | 'MISSING' | 'ERROR';
+  measured_at: string | null;
+  pm10_ug_m3: number | null;
+  neighbour_status: 'OK' | 'UNKNOWN';
+  neighbour_count: number;
+  neighbour_median_pm10_ug_m3: number | null;
+  classification: AqiPreviewClassification | null;
+  error: string | null;
+}
+
+export interface AqiLatestMeasurementsResponse {
+  source: 'GIOŚ';
+  parameter: 'PM10';
+  unit: 'µg/m³';
+  averaging_period: '1h';
+  fetched_at: string;
+  stations: AqiStationLatestMeasurement[];
+  coverage_gaps: AqiCoverageGap[];
+  is_simulation: false;
+  read_only: true;
+}
+
+export async function fetchLatestAqiMeasurements(): Promise<AqiLatestMeasurementsResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/measurements/latest/all`, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+    credentials: 'omit',
+  });
+
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail =
+      typeof body === 'object' && body !== null && 'detail' in body &&
+      typeof body.detail === 'string'
+        ? body.detail
+        : `Błąd API HTTP ${response.status}`;
+    throw new Error(detail);
+  }
+
+  return body as AqiLatestMeasurementsResponse;
+}

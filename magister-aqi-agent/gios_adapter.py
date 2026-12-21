@@ -157,7 +157,7 @@ def neighbour_status(values: dict[str, float]) -> str:
 def neighbour_median(values: dict[str, float]) -> float | None:
     if not values:
         return None
-    return float(statistics.median(values.values()))
+    return round(float(statistics.median(values.values())), 3)
 
 
 def fetch_neighbour_measurements() -> dict[str, list[dict[str, Any]]]:
