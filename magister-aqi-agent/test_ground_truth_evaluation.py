@@ -67,3 +67,20 @@ def test_evaluation_reports_coverage_and_calibrated_threshold():
     assert 35 <= result["dataset"]["calibrated_threshold_pm10_ug_m3"] <= 85
     assert result["test_metrics"]["l1_l2_fixed_50"]["coverage"] < 1.0
     assert result["test_metrics"]["l1_l2_fixed_50"]["unknown"] > 0
+
+
+def test_drift_sensitivity_uses_fixed_deviation_threshold():
+    from ground_truth_evaluation import evaluate_drift_sensitivity
+
+    result = evaluate_drift_sensitivity(
+        station_series(),
+        magnitudes=(5.0, 15.0, 30.0),
+        deviation_threshold=15.0,
+    )
+
+    assert result["deviation_threshold_pm10_ug_m3"] == 15.0
+    assert set(result["magnitudes"]) == {"5", "15", "30"}
+    assert (
+        result["magnitudes"]["30"]["l1_l2_deviation"]["recall"]
+        >= result["magnitudes"]["5"]["l1_l2_deviation"]["recall"]
+    )

@@ -58,6 +58,7 @@ def build_ground_truth_records(
     station_series: dict[str, dict[str, float | None]],
     *,
     seed: int = 42,
+    drift_magnitude: float = 15.0,
 ) -> list[GroundTruthRecord]:
     """Buduje rekordy z rzeczywistego baseline i kontrolowanych wstrzyknięć."""
     rng = random.Random(seed)
@@ -107,7 +108,7 @@ def build_ground_truth_records(
             sample_neighbour = neighbour_pm10
             neighbour_status = "OK"
         elif injection == "subtle_drift":
-            sample_pm10 = neighbour_pm10 + 15.0
+            sample_pm10 = neighbour_pm10 + drift_magnitude
             sample_neighbour = neighbour_pm10
             neighbour_status = "OK"
         elif injection == "missing_measurement":
@@ -134,7 +135,9 @@ def build_ground_truth_records(
                 ),
                 injection=injection,
                 manifest_sha256=_manifest_hash(
-                    station_id, measured_at, injection
+                    station_id,
+                    measured_at,
+                    f"{injection}:{drift_magnitude:g}",
                 ),
             )
         )
@@ -409,3 +412,111 @@ if __name__ == "__main__":
     result = write_report()
     print(json.dumps(result, indent=2, ensure_ascii=False))
     print("Raport zapisany: EVALUATION_GROUND_TRUTH.md")
+
+
+DRIFT_MAGNITUDES = (5.0, 10.0, 15.0, 20.0, 25.0, 30.0)
+
+
+def evaluate_drift_sensitivity(
+    station_series: dict[str, dict[str, float | None]],
+    *,
+    magnitudes: tuple[float, ...] = DRIFT_MAGNITUDES,
+    deviation_threshold: float = 15.0,
+) -> dict:
+    """Ocenia stały próg odchylenia dla różnych magnitud dryfu."""
+    results = {}
+    for magnitude in magnitudes:
+        records = build_ground_truth_records(
+            station_series,
+            drift_magnitude=magnitude,
+        )
+        _, test = temporal_split(records)
+        test_samples = [record.sample for record in test]
+        results[f"{magnitude:g}"] = {
+            "magnitude_pm10_ug_m3": magnitude,
+            "test_records": len(test),
+            "l1_l2_fixed_50": metrics_with_coverage(
+                test_samples,
+                lambda sample: classify_l1_l2(sample, threshold=50.0),
+            ),
+            "l1_l2_deviation": metrics_with_coverage(
+                test_samples,
+                lambda sample: classify_l1_l2_deviation(
+                    sample,
+                    threshold=50.0,
+                    deviation_threshold=deviation_threshold,
+                ),
+            ),
+        }
+    return {
+        "deviation_threshold_pm10_ug_m3": deviation_threshold,
+        "magnitudes": results,
+    }
+
+
+def write_drift_sensitivity_report(
+    path: str = "EVALUATION_DRIFT_SENSITIVITY.md",
+    *,
+    size: int = 168,
+) -> dict:
+    result = evaluate_drift_sensitivity(fetch_station_series(size=size))
+    rows = []
+    for item in result["magnitudes"].values():
+        baseline = item["l1_l2_fixed_50"]
+        deviation = item["l1_l2_deviation"]
+        rows.append(
+            "| {magnitude:.0f} | {records} | {b_precision:.3f} | "
+            "{b_recall:.3f} | {b_f1:.3f} | {b_fpr:.3f} | "
+            "{d_precision:.3f} | {d_recall:.3f} | {d_f1:.3f} | "
+            "{d_fpr:.3f} | {coverage:.3f} |".format(
+                magnitude=item["magnitude_pm10_ug_m3"],
+                records=item["test_records"],
+                b_precision=baseline["precision"],
+                b_recall=baseline["recall"],
+                b_f1=baseline["f1"],
+                b_fpr=baseline["fpr"],
+                d_precision=deviation["precision"],
+                d_recall=deviation["recall"],
+                d_f1=deviation["f1"],
+                d_fpr=deviation["fpr"],
+                coverage=deviation["coverage"],
+            )
+        )
+
+    text = f"""# Walidacja magnitud dryfu PM10
+
+Data: 21 grudnia 2026
+Źródło baseline: oficjalne API GIOŚ pjp-api/v1
+Stały próg odchylenia względem mediany sąsiadów:
+{result["deviation_threshold_pm10_ug_m3"]:.0f} µg/m³
+
+## Protokół
+
+Dla każdej magnitudy użyto tego samego rzeczywistego baseline 8 stacji,
+tego samego manifestu wstrzyknięć i tego samego chronologicznego podziału
+kalibracja/test. Próg odchylenia nie był kalibrowany osobno dla magnitudy.
+Wyniki dotyczą wyłącznie części testowej.
+
+## Wyniki
+
+| Dryf µg/m³ | Test | L1+L2 Precision | L1+L2 Recall | L1+L2 F1 | L1+L2 FPR | Odchylenie Precision | Odchylenie Recall | Odchylenie F1 | Odchylenie FPR | Coverage |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+{chr(10).join(rows)}
+
+## Interpretacja
+
+Dryf mniejszy od progu odchylenia powinien być wykrywany słabiej albo wcale
+przez samą regułę odchylenia. Dryf równy progowi jest przypadkiem granicznym.
+Większe magnitudy pokazują, czy poprawa Recall utrzymuje się bez wzrostu FPR.
+
+## Ograniczenia
+
+- To jest kontrolowany ground truth wstrzyknięć, nie ground truth ekspercki.
+- Baseline rzeczywisty jest traktowany jako negatywny w scenariuszu control.
+- Magnitudy są stałymi przesunięciami względem mediany sąsiadów, a nie
+  modelem fizycznego dryfu czujnika w czasie.
+- Wynik nie dowodzi wykrywania rzeczywistych ataków ani skuteczności
+  produkcyjnej.
+"""
+    Path(path).write_text(text, encoding="utf-8")
+    return result
