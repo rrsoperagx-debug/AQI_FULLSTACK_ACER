@@ -10,16 +10,18 @@ do przetwarzania, weryfikacji i audytu danych jakości powietrza.
 - `GET /api/v1/health` — stan procesu API (nie deklaruje gotowości Kafki ani bazy),
 - `POST /api/v1/detections/preview` — wyłącznie symulacyjny, nietrwały podgląd
     deterministycznego etapu walidacji PM10.
+- `GET /api/v1/measurements/latest` — tylko odczyt najnowszego rzeczywistego
+    pomiaru PM10 GIOŚ i pomiarów sąsiednich.
 
 Podgląd wymaga `is_simulation: true`, waliduje wejście względem
 `schemas/v1/ingest-raw.schema.json`, nie publikuje do Kafki, nie zapisuje WORM
 i nie podejmuje decyzji ATTACK ani HitL. Mniej niż dwóch sąsiadów daje
 `UNKNOWN`; brak PM10 pozostaje `null`.
 
-Uruchomienie lokalne (port 8000):
+Uruchomienie lokalne dla bieżącego monorepo (port 8001):
 
         uv sync
-        uv run uvicorn api:app --host 127.0.0.1 --port 8000
+        uv run uvicorn api:app --host 127.0.0.1 --port 8001
 
 CORS domyślnie dopuszcza `localhost` oraz `127.0.0.1` na portach 3000 i 4200.
 W środowisku docelowym ustaw `AQI_CORS_ORIGINS` na listę dozwolonych originów

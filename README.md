@@ -34,7 +34,7 @@ bun install --cwd Aqi-main_front
 bun run --cwd Aqi-main_front dev
 ```
 
-Dashboard będzie dostępny na `http://localhost:3000`. Kliknięcie **„Sprawdź w backendzie (symulacja)”** wysyła testową próbkę do API działającego na `127.0.0.1:8001`. Dla innych hostów ustaw backendową zmienną `AQI_CORS_ORIGINS` na listę dozwolonych originów.
+Dashboard będzie dostępny na `http://localhost:3000`. Akcje **„Sprawdź w backendzie (symulacja)”** i **„Pobierz rzeczywisty PM10 z GIOŚ”** wysyłają żądania do API działającego na `127.0.0.1:8001`. Dla innych hostów ustaw backendową zmienną `AQI_CORS_ORIGINS` na listę dozwolonych originów.
 
 ## Testy i kontrola jakości
 
