@@ -163,3 +163,86 @@ def test_latest_measurement_reports_gios_failure_as_502(monkeypatch):
     response = client.get("/api/v1/measurements/latest")
 
     assert response.status_code == 502
+
+
+def test_stations_returns_pm10_registry_and_coverage_gaps():
+    response = client.get("/api/v1/stations")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "GIOŚ"
+    assert body["parameter"] == "PM10"
+    assert len(body["stations"]) == 8
+    assert {station["city"] for station in body["stations"]} == {
+        "Gdańsk",
+        "Gdynia",
+        "Sopot",
+        "Słupsk",
+    }
+    assert body["coverage_gaps"][0]["city"] == "Ustka"
+    assert body["coverage_gaps"][1]["station_id"] == "PmGdaPowWiel"
+    assert body["read_only"] is True
+
+
+def test_latest_measurements_all_preserves_null_and_correlates_neighbours(monkeypatch):
+    import api
+
+    values_by_sensor = {
+        26171: 23.7,
+        31623: 22.0,
+        4761: 23.1,
+        4681: 24.0,
+        4706: 22.7,
+        4715: 23.0,
+        26219: 22.3,
+        16071: None,
+    }
+
+    def fake_fetch_measurements(sensor_id=16071, size=20):
+        return [
+            {
+                "Data": "2026-12-21 10:00:00",
+                "Wartość": values_by_sensor[sensor_id],
+            }
+        ]
+
+    monkeypatch.setattr(api, "fetch_measurements", fake_fetch_measurements)
+
+    response = client.get("/api/v1/measurements/latest/all")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["stations"]) == 8
+    slupsk = next(
+        station for station in body["stations"]
+        if station["station_id"] == "PmSlupKniazi"
+    )
+    assert slupsk["data_status"] == "MISSING"
+    assert slupsk["pm10_ug_m3"] is None
+    assert slupsk["neighbour_status"] == "OK"
+    assert slupsk["neighbour_count"] == 7
+    assert slupsk["classification"] == "MISSING_MEASUREMENT"
+    assert body["is_simulation"] is False
+    assert body["read_only"] is True
+
+
+def test_latest_measurements_all_reports_station_error_without_failing_all(monkeypatch):
+    import api
+
+    def fake_fetch_measurements(sensor_id=16071, size=20):
+        if sensor_id == 16071:
+            raise RuntimeError("upstream unavailable")
+        return [{"Data": "2026-12-21 10:00:00", "Wartość": 20.0}]
+
+    monkeypatch.setattr(api, "fetch_measurements", fake_fetch_measurements)
+
+    response = client.get("/api/v1/measurements/latest/all")
+
+    assert response.status_code == 200
+    slupsk = next(
+        station for station in response.json()["stations"]
+        if station["station_id"] == "PmSlupKniazi"
+    )
+    assert slupsk["data_status"] == "ERROR"
+    assert slupsk["classification"] is None
+    assert slupsk["error"]

@@ -25,6 +25,82 @@ NEIGHBOUR_SENSORS = {
     "PmGdaWyzwole": 4706,
 }
 
+PROJECT_PM10_STATIONS = (
+    {
+        "station_numeric_id": 16180,
+        "station_id": "PmGdaGrunwal",
+        "city": "Gdańsk",
+        "name": "Gdańsk, Al. Grunwaldzka",
+        "sensor_id": 26171,
+    },
+    {
+        "station_numeric_id": 20347,
+        "station_id": "PmGdaLaweWzg",
+        "city": "Gdańsk",
+        "name": "Gdańsk, ul. Lawendowe Wzgórze",
+        "sensor_id": 31623,
+    },
+    {
+        "station_numeric_id": 736,
+        "station_id": "PmGdaLeczkow",
+        "city": "Gdańsk",
+        "name": "Gdańsk, ul. Leczkowa",
+        "sensor_id": 4761,
+    },
+    {
+        "station_numeric_id": 729,
+        "station_id": "PmGdaPowWars",
+        "city": "Gdańsk",
+        "name": "Gdańsk, ul. Powstańców Warszawskich",
+        "sensor_id": 4681,
+    },
+    {
+        "station_numeric_id": 731,
+        "station_id": "PmGdaWyzwole",
+        "city": "Gdańsk",
+        "name": "Gdańsk, ul. Wyzwolenia",
+        "sensor_id": 4706,
+    },
+    {
+        "station_numeric_id": 732,
+        "station_id": "PmGdyPorebsk",
+        "city": "Gdynia",
+        "name": "Gdynia, ul. Porębskiego",
+        "sensor_id": 4715,
+    },
+    {
+        "station_numeric_id": 16242,
+        "station_id": "PmSopBiPlowc",
+        "city": "Sopot",
+        "name": "Sopot, ul. Bitwy Pod Płowcami",
+        "sensor_id": 26219,
+    },
+    {
+        "station_numeric_id": 725,
+        "station_id": "PmSlupKniazi",
+        "city": "Słupsk",
+        "name": "Słupsk, ul. Kniaziewicza",
+        "sensor_id": 16071,
+    },
+)
+
+PROJECT_COVERAGE_GAPS = (
+    {
+        "city": "Ustka",
+        "station_numeric_id": None,
+        "station_id": None,
+        "name": None,
+        "reason": "Brak stacji GIOŚ w rejestrze miast projektu",
+    },
+    {
+        "city": "Gdańsk",
+        "station_numeric_id": 706,
+        "station_id": "PmGdaPowWiel",
+        "name": "Gdańsk, ul. Powstańców Wielkopolskich",
+        "reason": "Stacja GIOŚ bez stanowiska PM10",
+    },
+)
+
 
 def get_json(url: str) -> dict[str, Any]:
     request = urllib.request.Request(

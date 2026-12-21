@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from agent import validate_pm10
 from gios_adapter import (
     CITY,
+    PROJECT_COVERAGE_GAPS,
+    PROJECT_PM10_STATIONS,
     STATION_CODE,
     STATION_ID,
     fetch_measurements,
@@ -199,6 +201,187 @@ def latest_measurement_endpoint() -> LatestMeasurementResponse:
         neighbour_median_pm10_ug_m3=neighbour_median(values),
         neighbour_values_pm10_ug_m3=values,
         classification=result["classification"],
+        is_simulation=False,
+        read_only=True,
+    )
+
+
+class StationResponse(BaseModel):
+    station_id: str
+    station_numeric_id: int
+    city: str
+    name: str
+    sensor_id: int
+    source: Literal["GIOŚ"]
+    parameter: Literal["PM10"]
+    unit: Literal["µg/m³"]
+    averaging_period: Literal["1h"]
+
+
+class CoverageGapResponse(BaseModel):
+    city: str
+    station_numeric_id: int | None
+    station_id: str | None
+    name: str | None
+    reason: str
+
+
+class StationsResponse(BaseModel):
+    source: Literal["GIOŚ"]
+    parameter: Literal["PM10"]
+    unit: Literal["µg/m³"]
+    averaging_period: Literal["1h"]
+    stations: list[StationResponse]
+    coverage_gaps: list[CoverageGapResponse]
+    read_only: Literal[True]
+
+
+class StationLatestMeasurementResponse(BaseModel):
+    station_id: str
+    station_numeric_id: int
+    city: str
+    name: str
+    sensor_id: int
+    data_status: Literal["AVAILABLE", "MISSING", "ERROR"]
+    measured_at: str | None
+    pm10_ug_m3: float | None
+    neighbour_status: Literal["OK", "UNKNOWN"]
+    neighbour_count: int
+    neighbour_median_pm10_ug_m3: float | None
+    classification: Literal[
+        "MISSING_MEASUREMENT", "UNKNOWN", "STATISTICAL_CHECK_REQUIRED"
+    ] | None
+    error: str | None
+
+
+class LatestMeasurementsResponse(BaseModel):
+    source: Literal["GIOŚ"]
+    parameter: Literal["PM10"]
+    unit: Literal["µg/m³"]
+    averaging_period: Literal["1h"]
+    fetched_at: str
+    stations: list[StationLatestMeasurementResponse]
+    coverage_gaps: list[CoverageGapResponse]
+    is_simulation: Literal[False]
+    read_only: Literal[True]
+
+
+@app.get("/api/v1/stations", response_model=StationsResponse)
+def stations_endpoint() -> StationsResponse:
+    """Return the verified GIOŚ PM10 station registry and coverage gaps."""
+    return StationsResponse(
+        source="GIOŚ",
+        parameter="PM10",
+        unit="µg/m³",
+        averaging_period="1h",
+        stations=[
+            StationResponse(
+                station_id=station["station_id"],
+                station_numeric_id=station["station_numeric_id"],
+                city=station["city"],
+                name=station["name"],
+                sensor_id=station["sensor_id"],
+                source="GIOŚ",
+                parameter="PM10",
+                unit="µg/m³",
+                averaging_period="1h",
+            )
+            for station in PROJECT_PM10_STATIONS
+        ],
+        coverage_gaps=[
+            CoverageGapResponse(**gap) for gap in PROJECT_COVERAGE_GAPS
+        ],
+        read_only=True,
+    )
+
+
+@app.get(
+    "/api/v1/measurements/latest/all",
+    response_model=LatestMeasurementsResponse,
+)
+def latest_measurements_endpoint() -> LatestMeasurementsResponse:
+    """Return latest real PM10 slots for all project stations, read-only."""
+    fetched: dict[str, dict] = {}
+    errors: dict[str, str] = {}
+    for station in PROJECT_PM10_STATIONS:
+        try:
+            fetched[station["station_id"]] = latest_measurement(
+                fetch_measurements(sensor_id=station["sensor_id"])
+            )
+        except Exception:
+            errors[station["station_id"]] = (
+                "Nie udało się pobrać pomiaru PM10 z GIOŚ"
+            )
+
+    results: list[StationLatestMeasurementResponse] = []
+    for station in PROJECT_PM10_STATIONS:
+        station_id = station["station_id"]
+        if station_id in errors:
+            results.append(
+                StationLatestMeasurementResponse(
+                    station_id=station_id,
+                    station_numeric_id=station["station_numeric_id"],
+                    city=station["city"],
+                    name=station["name"],
+                    sensor_id=station["sensor_id"],
+                    data_status="ERROR",
+                    measured_at=None,
+                    pm10_ug_m3=None,
+                    neighbour_status="UNKNOWN",
+                    neighbour_count=0,
+                    neighbour_median_pm10_ug_m3=None,
+                    classification=None,
+                    error=errors[station_id],
+                )
+            )
+            continue
+
+        measurement = fetched[station_id]
+        measurement_time = measurement["Data"]
+        values = {
+            other_id: float(other_measurement["Wartość"])
+            for other_id, other_measurement in fetched.items()
+            if other_id != station_id
+            and other_measurement.get("Data") == measurement_time
+            and other_measurement.get("Wartość") is not None
+        }
+        status = neighbour_status(values)
+        pm10 = measurement.get("Wartość")
+        result = validate_pm10(
+            {
+                "station_id": station_id,
+                "pm10_ug_m3": pm10,
+                "neighbour_status": status,
+            }
+        )
+        results.append(
+            StationLatestMeasurementResponse(
+                station_id=station_id,
+                station_numeric_id=station["station_numeric_id"],
+                city=station["city"],
+                name=station["name"],
+                sensor_id=station["sensor_id"],
+                data_status="AVAILABLE" if pm10 is not None else "MISSING",
+                measured_at=parse_gios_time(measurement_time).isoformat(),
+                pm10_ug_m3=pm10,
+                neighbour_status=status,
+                neighbour_count=len(values),
+                neighbour_median_pm10_ug_m3=neighbour_median(values),
+                classification=result["classification"],
+                error=None,
+            )
+        )
+
+    return LatestMeasurementsResponse(
+        source="GIOŚ",
+        parameter="PM10",
+        unit="µg/m³",
+        averaging_period="1h",
+        fetched_at=datetime.now(UTC).isoformat(),
+        stations=results,
+        coverage_gaps=[
+            CoverageGapResponse(**gap) for gap in PROJECT_COVERAGE_GAPS
+        ],
         is_simulation=False,
         read_only=True,
     )

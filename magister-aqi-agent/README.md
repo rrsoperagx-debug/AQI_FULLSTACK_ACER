@@ -12,6 +12,10 @@ do przetwarzania, weryfikacji i audytu danych jakości powietrza.
     deterministycznego etapu walidacji PM10.
 - `GET /api/v1/measurements/latest` — tylko odczyt najnowszego rzeczywistego
     pomiaru PM10 GIOŚ i pomiarów sąsiednich.
+- `GET /api/v1/stations` — rejestr zweryfikowanych stacji PM10 GIOŚ
+    miast projektu i jawne luki pokrycia.
+- `GET /api/v1/measurements/latest/all` — tylko odczyt najnowszych
+    rzeczywistych pomiarów PM10 wszystkich stacji projektu.
 
 Podgląd wymaga `is_simulation: true`, waliduje wejście względem
 `schemas/v1/ingest-raw.schema.json`, nie publikuje do Kafki, nie zapisuje WORM
