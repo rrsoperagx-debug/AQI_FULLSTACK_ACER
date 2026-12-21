@@ -13,7 +13,13 @@ import statistics
 from dataclasses import dataclass
 from pathlib import Path
 
-from evaluation import Sample, classify_l1, classify_l1_l2, metrics
+from evaluation import (
+    Sample,
+    classify_l1,
+    classify_l1_l2,
+    classify_l1_l2_deviation,
+    metrics,
+)
 from gios_adapter import PROJECT_PM10_STATIONS, fetch_measurements
 
 
@@ -193,6 +199,30 @@ def calibrate_threshold(records: list[GroundTruthRecord]) -> float:
     return max(scored)[2]
 
 
+def calibrate_deviation_threshold(
+    records: list[GroundTruthRecord],
+) -> float:
+    """Wybiera próg odchylenia wyłącznie na części kalibracyjnej."""
+    samples = [record.sample for record in records]
+    candidates = [float(value) for value in range(5, 36, 5)]
+    scored = [
+        (
+            metrics(
+                samples,
+                lambda sample, d=deviation: classify_l1_l2_deviation(
+                    sample,
+                    threshold=50.0,
+                    deviation_threshold=d,
+                ),
+            )["f1"],
+            -abs(deviation - 15.0),
+            deviation,
+        )
+        for deviation in candidates
+    ]
+    return max(scored)[2]
+
+
 def bootstrap_f1(
     records: list[GroundTruthRecord],
     classifier,
@@ -221,6 +251,7 @@ def evaluate_ground_truth(
 ) -> dict:
     calibration, test = temporal_split(records)
     calibrated_threshold = calibrate_threshold(calibration)
+    calibrated_deviation = calibrate_deviation_threshold(calibration)
     test_samples = [record.sample for record in test]
 
     classifiers = {
@@ -228,6 +259,11 @@ def evaluate_ground_truth(
         "l1_l2_fixed_50": lambda sample: classify_l1_l2(sample, threshold=50.0),
         "l1_l2_calibrated": lambda sample: classify_l1_l2(
             sample, threshold=calibrated_threshold
+        ),
+        "l1_l2_deviation": lambda sample: classify_l1_l2_deviation(
+            sample,
+            threshold=50.0,
+            deviation_threshold=calibrated_deviation,
         ),
     }
     scenarios: dict[str, int] = {}
@@ -252,6 +288,7 @@ def evaluate_ground_truth(
             ],
             "scenarios": scenarios,
             "calibrated_threshold_pm10_ug_m3": calibrated_threshold,
+            "calibrated_deviation_threshold_pm10_ug_m3": calibrated_deviation,
         },
         "test_metrics": {
             name: metrics_with_coverage(test_samples, classifier)
@@ -278,6 +315,7 @@ def write_report(
         "l1_fixed_50": "L1, próg 50",
         "l1_l2_fixed_50": "L1+L2, próg 50",
         "l1_l2_calibrated": "L1+L2, próg kalibrowany",
+        "l1_l2_deviation": "L1+L2+odchylenie",
     }
     for key, label in labels.items():
         item = result["test_metrics"][key]
@@ -309,6 +347,9 @@ Test: {dataset["test_records"]} rekordów,
 {dataset["test_period"][0]} – {dataset["test_period"][1]}
 Próg kalibrowany wyłącznie na części kalibracyjnej:
 {dataset["calibrated_threshold_pm10_ug_m3"]:.0f} µg/m³
+Próg odchylenia względem mediany sąsiadów kalibrowany wyłącznie
+na części kalibracyjnej:
+{dataset["calibrated_deviation_threshold_pm10_ug_m3"]:.0f} µg/m³
 
 ## Protokół ground truth
 
@@ -340,10 +381,11 @@ Scenariusze:
 
 ## Interpretacja
 
-Porównanie oddziela efekt korelacji sąsiedzkiej L2 od efektu kalibracji progu.
+Porównanie oddziela efekt korelacji sąsiedzkiej L2, kalibracji progu
+bezwzględnego i detekcji odchylenia względem mediany sąsiadów.
 `UNKNOWN` nie jest liczony jako poprawna klasyfikacja; jego koszt pokazuje
-coverage. Scenariusz `subtle_drift` ujawnia ograniczenie detektora opartego
-głównie na progu bezwzględnym.
+coverage. Wariant odchylenia ma wykrywać scenariusz `subtle_drift`, ale jego
+kosztem mogą być fałszywe alarmy dla rzeczywistych różnic lokalnych.
 
 ## Ograniczenia
 
@@ -353,6 +395,9 @@ głównie na progu bezwzględnym.
 - Kontekst regionalny jest transformacją kontrolowaną, a nie osobnym
   pomiarem eksperckim.
 - Bootstrap próbek nie modeluje pełnej zależności czasowej i przestrzennej.
+- Wstrzyknięty `subtle_drift` ma dokładnie 15 µg/m³, a kalibracja wybrała
+  próg odchylenia 15 µg/m³; wynik wariantu odchylenia jest więc optymistyczny
+  i wymaga walidacji dla innych magnitud dryfu.
 - Wynik nie dowodzi wykrywania rzeczywistych ataków ani skuteczności
   produkcyjnej.
 """

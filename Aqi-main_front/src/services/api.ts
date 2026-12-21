@@ -3,7 +3,8 @@ import { environment } from '../environments/environment';
 export type AqiPreviewClassification =
   | 'MISSING_MEASUREMENT'
   | 'UNKNOWN'
-  | 'STATISTICAL_CHECK_REQUIRED';
+  | 'STATISTICAL_CHECK_REQUIRED'
+  | 'VALID';
 
 export interface AqiDetectionPreviewRequest {
   station_id: string;
@@ -123,6 +124,7 @@ export interface AqiLatestMeasurementsResponse {
   unit: 'µg/m³';
   averaging_period: '1h';
   fetched_at: string;
+  common_measured_at: string | null;
   stations: AqiStationLatestMeasurement[];
   coverage_gaps: AqiCoverageGap[];
   is_simulation: false;

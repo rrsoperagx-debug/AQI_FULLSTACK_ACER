@@ -187,3 +187,24 @@ if __name__ == "__main__":
     result = write_report()
     print(json.dumps(result, indent=2, ensure_ascii=False))
     print("Raport zapisany: EVALUATION_L1_L2.md")
+
+
+def classify_l1_l2_deviation(
+    sample: Sample,
+    threshold: float = 50.0,
+    deviation_threshold: float = 15.0,
+) -> str:
+    """L1+L2 z odchyleniem PM10 względem mediany sąsiadów."""
+    if sample.pm10_ug_m3 is None:
+        return "MISSING_MEASUREMENT"
+    if sample.pm10_ug_m3 < 0:
+        return "INVALID_MEASUREMENT"
+    if sample.neighbour_status == "UNKNOWN" or sample.neighbour_pm10_ug_m3 is None:
+        return "UNKNOWN"
+
+    deviation = sample.pm10_ug_m3 - sample.neighbour_pm10_ug_m3
+    if deviation >= deviation_threshold:
+        return "STATISTICAL_ANOMALY"
+    if sample.pm10_ug_m3 > threshold and sample.neighbour_pm10_ug_m3 <= threshold:
+        return "STATISTICAL_ANOMALY"
+    return "VALID"

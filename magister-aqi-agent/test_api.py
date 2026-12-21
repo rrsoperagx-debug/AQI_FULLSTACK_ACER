@@ -126,7 +126,7 @@ def test_latest_measurement_returns_real_gios_pm10_with_neighbours(monkeypatch):
     assert body["neighbour_status"] == "OK"
     assert body["neighbour_count"] == 2
     assert body["neighbour_median_pm10_ug_m3"] == 29.0
-    assert body["classification"] == "STATISTICAL_CHECK_REQUIRED"
+    assert body["classification"] == "VALID"
     assert body["is_simulation"] is False
     assert body["read_only"] is True
 
@@ -246,3 +246,71 @@ def test_latest_measurements_all_reports_station_error_without_failing_all(monke
     assert slupsk["data_status"] == "ERROR"
     assert slupsk["classification"] is None
     assert slupsk["error"]
+
+
+def test_latest_measurements_all_aligns_async_publication_to_common_slot(monkeypatch):
+    import api
+
+    def fake_fetch_measurements(sensor_id=16071, size=20):
+        if sensor_id == 26171:
+            return [
+                {"Data": "2026-12-21 11:00:00", "Wartość": 23.1},
+                {"Data": "2026-12-21 10:00:00", "Wartość": 23.7},
+            ]
+        return [
+            {"Data": "2026-12-21 11:00:00", "Wartość": None},
+            {"Data": "2026-12-21 10:00:00", "Wartość": 22.0},
+        ]
+
+    monkeypatch.setattr(api, "fetch_measurements", fake_fetch_measurements)
+
+    response = client.get("/api/v1/measurements/latest/all")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["common_measured_at"] == "2026-12-21T09:00:00+00:00"
+    assert {
+        station["measured_at"] for station in body["stations"]
+    } == {"2026-12-21T09:00:00+00:00"}
+    assert all(
+        station["data_status"] == "AVAILABLE"
+        for station in body["stations"]
+    )
+    assert all(
+        station["neighbour_status"] == "OK"
+        for station in body["stations"]
+    )
+
+
+def test_latest_measurements_all_aligns_async_publication_to_common_slot(monkeypatch):
+    import api
+
+    def fake_fetch_measurements(sensor_id=16071, size=20):
+        if sensor_id == 26171:
+            return [
+                {"Data": "2026-12-21 11:00:00", "Wartość": 23.1},
+                {"Data": "2026-12-21 10:00:00", "Wartość": 23.7},
+            ]
+        return [
+            {"Data": "2026-12-21 11:00:00", "Wartość": None},
+            {"Data": "2026-12-21 10:00:00", "Wartość": 22.0},
+        ]
+
+    monkeypatch.setattr(api, "fetch_measurements", fake_fetch_measurements)
+
+    response = client.get("/api/v1/measurements/latest/all")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["common_measured_at"] == "2026-12-21T09:00:00+00:00"
+    assert {
+        station["measured_at"] for station in body["stations"]
+    } == {"2026-12-21T09:00:00+00:00"}
+    assert all(
+        station["data_status"] == "AVAILABLE"
+        for station in body["stations"]
+    )
+    assert all(
+        station["neighbour_status"] == "OK"
+        for station in body["stations"]
+    )

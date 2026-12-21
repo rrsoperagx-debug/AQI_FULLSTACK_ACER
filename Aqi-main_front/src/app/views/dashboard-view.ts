@@ -232,7 +232,7 @@ interface CorrelationPolylineVm {
           >
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <strong>Wszystkie stacje PM10 GIOŚ: {{ allStations.stations.length }}</strong>
-              <span class="text-xs">pobrano: {{ allStations.fetched_at }} · okres: {{ allStations.averaging_period }} · tylko odczyt</span>
+              <span class="text-xs">wspólny slot: {{ allStations.common_measured_at ?? 'brak' }} · wspólny slot: {{ allStations.common_measured_at ?? 'brak' }} · pobrano: {{ allStations.fetched_at }} · okres: {{ allStations.averaging_period }} · tylko odczyt</span>
             </div>
             <div class="mt-3 overflow-x-auto">
               <table class="w-full min-w-[760px] text-left text-xs">

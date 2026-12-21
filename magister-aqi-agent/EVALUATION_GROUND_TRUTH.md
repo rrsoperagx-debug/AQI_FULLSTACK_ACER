@@ -10,6 +10,9 @@ Test: 239 rekordów,
 2026-12-20 05:00:00 – 2026-12-21 10:00:00
 Próg kalibrowany wyłącznie na części kalibracyjnej:
 45 µg/m³
+Próg odchylenia względem mediany sąsiadów kalibrowany wyłącznie
+na części kalibracyjnej:
+15 µg/m³
 
 ## Protokół ground truth
 
@@ -45,13 +48,15 @@ Scenariusze:
 | L1, próg 50 | 146 | 48 | 32 | 13 | 0 | 0.753 | 0.918 | 0.827 | 0.600 | 1.000 | 0.784–0.869 |
 | L1+L2, próg 50 | 93 | 6 | 74 | 25 | 41 | 0.939 | 0.788 | 0.857 | 0.075 | 0.828 | 0.806–0.902 |
 | L1+L2, próg kalibrowany | 91 | 7 | 73 | 27 | 41 | 0.929 | 0.771 | 0.843 | 0.087 | 0.828 | 0.785–0.889 |
+| L1+L2+odchylenie | 112 | 6 | 74 | 6 | 41 | 0.949 | 0.949 | 0.949 | 0.075 | 0.828 | 0.917–0.975 |
 
 ## Interpretacja
 
-Porównanie oddziela efekt korelacji sąsiedzkiej L2 od efektu kalibracji progu.
+Porównanie oddziela efekt korelacji sąsiedzkiej L2, kalibracji progu
+bezwzględnego i detekcji odchylenia względem mediany sąsiadów.
 `UNKNOWN` nie jest liczony jako poprawna klasyfikacja; jego koszt pokazuje
-coverage. Scenariusz `subtle_drift` ujawnia ograniczenie detektora opartego
-głównie na progu bezwzględnym.
+coverage. Wariant odchylenia ma wykrywać scenariusz `subtle_drift`, ale jego
+kosztem mogą być fałszywe alarmy dla rzeczywistych różnic lokalnych.
 
 ## Ograniczenia
 
@@ -61,5 +66,8 @@ głównie na progu bezwzględnym.
 - Kontekst regionalny jest transformacją kontrolowaną, a nie osobnym
   pomiarem eksperckim.
 - Bootstrap próbek nie modeluje pełnej zależności czasowej i przestrzennej.
+- Wstrzyknięty `subtle_drift` ma dokładnie 15 µg/m³, a kalibracja wybrała
+  próg odchylenia 15 µg/m³; wynik wariantu odchylenia jest więc optymistyczny
+  i wymaga walidacji dla innych magnitud dryfu.
 - Wynik nie dowodzi wykrywania rzeczywistych ataków ani skuteczności
   produkcyjnej.

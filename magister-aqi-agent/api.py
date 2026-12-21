@@ -66,7 +66,7 @@ class DetectionPreviewRequest(BaseModel):
 class DetectionPreviewResponse(BaseModel):
     station_id: str
     classification: Literal[
-        "MISSING_MEASUREMENT", "UNKNOWN", "STATISTICAL_CHECK_REQUIRED"
+        "MISSING_MEASUREMENT", "UNKNOWN", "STATISTICAL_CHECK_REQUIRED", "VALID"
     ]
     neighbour_status: Literal["OK", "UNKNOWN"]
     neighbour_count: int
@@ -153,7 +153,7 @@ class LatestMeasurementResponse(BaseModel):
     neighbour_median_pm10_ug_m3: float | None
     neighbour_values_pm10_ug_m3: dict[str, float]
     classification: Literal[
-        "MISSING_MEASUREMENT", "UNKNOWN", "STATISTICAL_CHECK_REQUIRED"
+        "MISSING_MEASUREMENT", "UNKNOWN", "STATISTICAL_CHECK_REQUIRED", "VALID"
     ]
     is_simulation: Literal[False]
     read_only: Literal[True]
@@ -183,6 +183,7 @@ def latest_measurement_endpoint() -> LatestMeasurementResponse:
             "station_id": STATION_CODE,
             "pm10_ug_m3": pm10,
             "neighbour_status": status,
+            "neighbour_median_pm10_ug_m3": neighbour_median(values),
         }
     )
     return LatestMeasurementResponse(
@@ -249,7 +250,7 @@ class StationLatestMeasurementResponse(BaseModel):
     neighbour_count: int
     neighbour_median_pm10_ug_m3: float | None
     classification: Literal[
-        "MISSING_MEASUREMENT", "UNKNOWN", "STATISTICAL_CHECK_REQUIRED"
+        "MISSING_MEASUREMENT", "UNKNOWN", "STATISTICAL_CHECK_REQUIRED", "VALID"
     ] | None
     error: str | None
 
@@ -260,6 +261,7 @@ class LatestMeasurementsResponse(BaseModel):
     unit: Literal["µg/m³"]
     averaging_period: Literal["1h"]
     fetched_at: str
+    common_measured_at: str | None
     stations: list[StationLatestMeasurementResponse]
     coverage_gaps: list[CoverageGapResponse]
     is_simulation: Literal[False]
@@ -301,17 +303,52 @@ def stations_endpoint() -> StationsResponse:
 )
 def latest_measurements_endpoint() -> LatestMeasurementsResponse:
     """Return latest real PM10 slots for all project stations, read-only."""
-    fetched: dict[str, dict] = {}
+    series: dict[str, dict[str, dict]] = {}
     errors: dict[str, str] = {}
     for station in PROJECT_PM10_STATIONS:
         try:
-            fetched[station["station_id"]] = latest_measurement(
-                fetch_measurements(sensor_id=station["sensor_id"])
+            measurements = fetch_measurements(
+                sensor_id=station["sensor_id"], size=20
             )
+            series[station["station_id"]] = {
+                measurement["Data"]: measurement
+                for measurement in measurements
+                if measurement.get("Data")
+            }
         except Exception:
             errors[station["station_id"]] = (
                 "Nie udało się pobrać pomiaru PM10 z GIOŚ"
             )
+
+    candidate_times = sorted(
+        {
+            measurement_time
+            for station_series in series.values()
+            for measurement_time in station_series
+        },
+        reverse=True,
+    )
+    common_time = None
+    for candidate_time in candidate_times:
+        available_count = sum(
+            1
+            for station_series in series.values()
+            if station_series.get(candidate_time, {}).get("Wartość")
+            is not None
+        )
+        if available_count >= 3:
+            common_time = candidate_time
+            break
+    if common_time is None and candidate_times:
+        common_time = candidate_times[0]
+
+    fetched = {
+        station_id: station_series.get(
+            common_time,
+            {"Data": common_time, "Wartość": None},
+        )
+        for station_id, station_series in series.items()
+    } if common_time is not None else {}
 
     results: list[StationLatestMeasurementResponse] = []
     for station in PROJECT_PM10_STATIONS:
@@ -352,6 +389,7 @@ def latest_measurements_endpoint() -> LatestMeasurementsResponse:
                 "station_id": station_id,
                 "pm10_ug_m3": pm10,
                 "neighbour_status": status,
+                "neighbour_median_pm10_ug_m3": neighbour_median(values),
             }
         )
         results.append(
@@ -378,6 +416,11 @@ def latest_measurements_endpoint() -> LatestMeasurementsResponse:
         unit="µg/m³",
         averaging_period="1h",
         fetched_at=datetime.now(UTC).isoformat(),
+        common_measured_at=(
+            parse_gios_time(common_time).isoformat()
+            if common_time is not None
+            else None
+        ),
         stations=results,
         coverage_gaps=[
             CoverageGapResponse(**gap) for gap in PROJECT_COVERAGE_GAPS

@@ -13,6 +13,7 @@ class AqiState(TypedDict, total=False):
     station_id: str
     pm10_ug_m3: float | None
     neighbour_status: str
+    neighbour_median_pm10_ug_m3: float | None
     classification: str
     use_llm: bool
     llm_description: str
@@ -34,13 +35,30 @@ llm = ChatOllama(
 )
 
 
+PM10_ABSOLUTE_THRESHOLD_UG_M3 = 50.0
+PM10_DEVIATION_THRESHOLD_UG_M3 = 15.0
+
+
 def validate_pm10(state: AqiState) -> AqiState:
     state = {**state, "detected_at": datetime.now(UTC).isoformat()}
-    if state.get("pm10_ug_m3") is None:
+    pm10 = state.get("pm10_ug_m3")
+    if pm10 is None:
         return {**state, "classification": "MISSING_MEASUREMENT"}
     if state.get("neighbour_status") == "UNKNOWN":
         return {**state, "classification": "UNKNOWN"}
-    return {**state, "classification": "STATISTICAL_CHECK_REQUIRED"}
+
+    neighbour_median = state.get("neighbour_median_pm10_ug_m3")
+    if neighbour_median is None:
+        return {**state, "classification": "STATISTICAL_CHECK_REQUIRED"}
+
+    deviation = pm10 - neighbour_median
+    isolated_high = (
+        pm10 > PM10_ABSOLUTE_THRESHOLD_UG_M3
+        and neighbour_median <= PM10_ABSOLUTE_THRESHOLD_UG_M3
+    )
+    if deviation >= PM10_DEVIATION_THRESHOLD_UG_M3 or isolated_high:
+        return {**state, "classification": "STATISTICAL_CHECK_REQUIRED"}
+    return {**state, "classification": "VALID"}
 
 
 def describe_incident(state: AqiState) -> AqiState:
