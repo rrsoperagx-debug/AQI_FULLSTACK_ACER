@@ -106,22 +106,46 @@
         <app-dashboard-view />
       }
       @case ('corridor-3d') {
-        <app-corridor-3d-view />
+        @defer (when store.activeTab() === 'corridor-3d') {
+          <app-corridor-3d-view />
+        } @placeholder {
+          <p class="text-sm text-slate-500">Ładowanie widoku…</p>
+        }
       }
       @case ('ai-assistant') {
-        <app-ai-assistant-view />
+        @defer (when store.activeTab() === 'ai-assistant') {
+          <app-ai-assistant-view />
+        } @placeholder {
+          <p class="text-sm text-slate-500">Ładowanie widoku…</p>
+        }
       }
       @case ('simulator') {
-        <app-simulator-view />
+        @defer (when store.activeTab() === 'simulator') {
+          <app-simulator-view />
+        } @placeholder {
+          <p class="text-sm text-slate-500">Ładowanie widoku…</p>
+        }
       }
       @case ('anomalies') {
-        <app-anomalies-view />
+        @defer (when store.activeTab() === 'anomalies') {
+          <app-anomalies-view />
+        } @placeholder {
+          <p class="text-sm text-slate-500">Ładowanie widoku…</p>
+        }
       }
       @case ('worm-audit') {
-        <app-worm-audit-view />
+        @defer (when store.activeTab() === 'worm-audit') {
+          <app-worm-audit-view />
+        } @placeholder {
+          <p class="text-sm text-slate-500">Ładowanie widoku…</p>
+        }
       }
       @case ('architecture') {
-        <app-architecture-view />
+        @defer (when store.activeTab() === 'architecture') {
+          <app-architecture-view />
+        } @placeholder {
+          <p class="text-sm text-slate-500">Ładowanie widoku…</p>
+        }
       }
     }
   </main>
