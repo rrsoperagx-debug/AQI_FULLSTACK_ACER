@@ -1,0 +1,14 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+secrets
+*.key
+*.pem
+.env
+test_*.py
+*.md
+deploy
+k8s
+
+!README.md
