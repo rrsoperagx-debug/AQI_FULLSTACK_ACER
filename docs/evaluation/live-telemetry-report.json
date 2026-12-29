@@ -1,0 +1,47 @@
+{
+  "generated_at": "2026-12-29T10:58:17.017111+00:00",
+  "host": "rrs-aspireal1654p",
+  "platform": "Linux-7.0.4-76070004-generic-x86_64-with-glibc2.43",
+  "git_commit": "da91708671d44cc198307b3bd00b02812fc58714",
+  "is_simulation": true,
+  "corpus_sha256": "116bb0f3b8909279d1c720af96133b96cbab18f744648921140eff89f44d40fa",
+  "detection_delay": {
+    "n": 100,
+    "p50_ms": 1.92,
+    "p95_ms": 2.48,
+    "p99_ms": 2.81,
+    "max_ms": 2.82,
+    "criterion_max_ms": 10000,
+    "criterion_met": true
+  },
+  "classifications": {
+    "VALID": 40,
+    "STATISTICAL_CHECK_REQUIRED": 20,
+    "MISSING_MEASUREMENT": 20,
+    "UNKNOWN": 20
+  },
+  "worm": {
+    "records_written": 100,
+    "records_verified": 100,
+    "tamper_detected": true
+  },
+  "dlq": {
+    "n": 6,
+    "rejected": 6,
+    "false_bypasses": 0,
+    "results": {
+      "INVALID_JSON": "INVALID_JSON",
+      "SCHEMA_VIOLATION": "VALIDATION_ERROR",
+      "INVALID_INTEGRITY": "INVALID_INTEGRITY",
+      "INVALID_SIGNATURE": "INVALID_SIGNATURE",
+      "UNKNOWN_EVENT_TYPE": "VALIDATION_ERROR",
+      "SIMULATION_MISMATCH": "VALIDATION_ERROR"
+    }
+  },
+  "limitations": [
+    "Simulation corpus, not GIOŚ ground truth.",
+    "Deterministic path only: no Kafka, LLM or HitL time.",
+    "Ephemeral evaluation key, not the production key registry.",
+    "Local append-only JSONL WORM prototype, not legal retention."
+  ]
+}
