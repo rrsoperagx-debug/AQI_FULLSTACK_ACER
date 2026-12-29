@@ -62,7 +62,11 @@ def check(value: float, threshold: float, greater: bool) -> str:
     return "Tak" if ok else "Nie"
 
 
-def build_table(offline: dict[str, dict[str, Any]], live: dict[str, Any]) -> str:
+def build_table(
+    offline: dict[str, dict[str, Any]],
+    live: dict[str, Any],
+    hitl: dict[str, Any] | None = None,
+) -> str:
     lines = [
         "| # | Warstwa | Metryka | Kryterium | Wynik | N | Spełnione? | Uwagi |",
         "|---|---|---|---|---|---:|---|---|",
@@ -111,14 +115,31 @@ def build_table(offline: dict[str, dict[str, Any]], live: dict[str, Any]) -> str
         f"{'Tak' if worm['tamper_detected'] else 'Nie'} | "
         f"Lokalny append-only JSONL, nie retencja prawna |"
     )
-    lines.append(
-        "| 24 | HitL | Czas reakcji operatora | Raportowany odrębnie | "
-        "Brak danych | 0 | Brak danych | Pomiar HitL niewykonany |"
-    )
-    lines.append(
-        "| 25 | HitL | Odsetek spraw HitL | Raportowany opisowo | "
-        "Brak danych | 0 | Brak danych | Brak mianownika z realnego pomiaru |"
-    )
+    if hitl is None:
+        lines.append(
+            "| 24 | HitL | Czas pauza–decyzja | Raportowany odrębnie | "
+            "Brak danych | 0 | Brak danych | Pomiar HitL niewykonany |"
+        )
+        lines.append(
+            "| 25 | HitL | Odsetek spraw HitL | Raportowany opisowo | "
+            "Brak danych | 0 | Brak danych | Brak mianownika z realnego pomiaru |"
+        )
+    else:
+        ptd = hitl["pause_to_decision"]
+        overhead = hitl["resume_overhead"]
+        lines.append(
+            f"| 24 | HitL | Czas pauza–decyzja | Raportowany odrębnie | "
+            f"p50 {fmt(ptd['p50_ms'], 2)} ms, p95 {fmt(ptd['p95_ms'], 2)} ms, "
+            f"max {fmt(ptd['max_ms'], 2)} ms | {ptd['n']} | Opisowo | "
+            f"Symulowane opóźnienie operatora {hitl['operator_delay_s']} s, "
+            f"narzut wznowienia p50 {fmt(overhead['p50_ms'], 2)} ms |"
+        )
+        lines.append(
+            f"| 25 | HitL | Odsetek spraw HitL | Raportowany opisowo | "
+            f"{fmt(hitl['hitl_share'])} ({hitl['hitl_eligible_n']}/"
+            f"{hitl['corpus_n']}) | {hitl['corpus_n']} | Opisowo | "
+            f"Zależy od miksu scenariuszy korpusu |"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -132,6 +153,9 @@ def main() -> None:
     parser.add_argument(
         "--live-report", default="../docs/evaluation/live-telemetry-report.json"
     )
+    parser.add_argument(
+        "--hitl-report", default="../docs/evaluation/hitl-report.json"
+    )
     parser.add_argument("--out", default="../docs/evaluation/core-metrics-table.md")
     args = parser.parse_args()
 
@@ -139,15 +163,26 @@ def main() -> None:
     live_path = Path(args.live_report)
     offline = parse_offline_report(offline_path.read_text(encoding="utf-8"))
     live = json.loads(live_path.read_text(encoding="utf-8"))
+    hitl_path = Path(args.hitl_report)
+    hitl = (
+        json.loads(hitl_path.read_text(encoding="utf-8"))
+        if hitl_path.exists()
+        else None
+    )
 
     header = (
         "# Tabela rdzenia ewaluacji\n\n"
         f"- Raport offline: `{offline_path}` SHA-256 `{sha256_file(offline_path)}`\n"
         f"- Raport live: `{live_path}` SHA-256 `{sha256_file(live_path)}`\n"
         f"- Host live: {live['host']}, commit kodu: {live['git_commit']}\n"
-        "- Ustka nie ma stacji PM10 w rejestrze; podklastra Słupsk–Ustka nie raportujemy.\n\n"
+        + (
+            f"- Raport HitL: `{hitl_path}` SHA-256 `{sha256_file(hitl_path)}`\n"
+            if hitl is not None
+            else ""
+        )
+        + "- Ustka nie ma stacji PM10 w rejestrze; podklastra Słupsk–Ustka nie raportujemy.\n\n"
     )
-    table = build_table(offline, live)
+    table = build_table(offline, live, hitl)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(header + table, encoding="utf-8")

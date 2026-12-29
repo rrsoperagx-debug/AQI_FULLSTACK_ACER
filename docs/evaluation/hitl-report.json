@@ -1,0 +1,33 @@
+{
+  "generated_at": "2026-12-29T11:16:38.602233+00:00",
+  "host": "rrs-aspireal1654p",
+  "platform": "Linux-7.0.4-76070004-generic-x86_64-with-glibc2.43",
+  "git_commit": "c078fd9b25d4e8d2ed39cc1c7756593c253cc398",
+  "is_simulation": true,
+  "corpus_sha256": "116bb0f3b8909279d1c720af96133b96cbab18f744648921140eff89f44d40fa",
+  "corpus_n": 100,
+  "hitl_eligible_n": 60,
+  "hitl_share": 0.6,
+  "operator_delay_s": 0.05,
+  "pause_to_decision": {
+    "n": 60,
+    "p50_ms": 67.04,
+    "p95_ms": 69.65,
+    "max_ms": 71.77
+  },
+  "resume_overhead": {
+    "n": 60,
+    "p50_ms": 5.73,
+    "p95_ms": 7.06,
+    "max_ms": 8.0
+  },
+  "decisions": {
+    "ESCALATE": 60
+  },
+  "limitations": [
+    "Operator delay is a fixed simulated schedule, not human performance.",
+    "Simulation corpus, not GIOŚ ground truth.",
+    "HitL share depends on the corpus scenario mix.",
+    "Detection delay is measured separately in live telemetry."
+  ]
+}
