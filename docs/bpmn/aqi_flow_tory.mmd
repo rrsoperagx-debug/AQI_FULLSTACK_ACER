@@ -1,0 +1,34 @@
+flowchart TB
+    subgraph L1_LANE["Tor 1: Źródła i Bramka Zero Trust (Kubernetes / mTLS / RBAC)"]
+        direction LR
+        Start((Start: Pomiar<br/>5 miast)) --> Verify[Weryfikacja TLS/mTLS,<br/>ACL, SHA-256, Ed25519]
+        Verify --> GwZT{Podpis i schemat<br/>v1 poprawne?}
+    end
+
+    subgraph L2_LANE["Tor 2: Apache Kafka (Transport) i Normalizacja PM10"]
+        direction LR
+        Raw[Publikacja do aqi.raw.v1<br/>klucz city_id:station_id] --> Norm[Normalizacja PM10 -> aqi.normalized.v1<br/>brak pomiaru = null, bez interpolacji]
+        DLQ[Kierowanie do aqi.dlq.v1<br/>+ rejestracja incydentu WORM] --> EndDLQ(((Koniec: DLQ)))
+    end
+
+    subgraph L3_LANE["Tor 3: Warstwa Detekcji L1 / L2 (Pomiar DD/MTTD poniżej 10 s)"]
+        direction LR
+        DetL1[Agent L1: szybki triaż<br/>deduplikacja po event_id<br/>-> aqi.detections.l1.v1] --> GwL1{Podejrzenie<br/>anomalii?}
+        GwL1 -- Tak --> DetL2[Agent L2: korelacja 5 miast<br/>-> aqi.detections.l2.v1]
+        DetL2 --> GwL2{Anomalia<br/>potwierdzona?}
+        GwL2 -- Tak --> Alert[Publikacja do aqi.detection.events.v1<br/>+ WORM - punkt końcowy DD/MTTD]
+    end
+
+    subgraph L4_LANE["Tor 4: Magazyn Audytowy WORM i Pętla HitL"]
+        direction LR
+        WormNorm[Niezmienny zapis WORM<br/>SHA-256 + Ed25519 + correlation_id] --> EndNorm(((Koniec: Zapis bez alertu)))
+        HitL[Zadanie użytkownika: decyzja HitL<br/>osobna metryka T_HitL] --> WormHitL[Zapis decyzji HitL w WORM<br/>powiązany przez correlation_id]
+        WormHitL --> EndAlert(((Koniec: Incydent zamknięty)))
+    end
+
+    GwZT -- Tak --> Raw
+    GwZT -- Nie --> DLQ
+    Norm --> DetL1
+    GwL1 -- Nie --> WormNorm
+    GwL2 -- Nie --> WormNorm
+    Alert --> HitL

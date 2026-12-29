@@ -1,0 +1,22 @@
+flowchart LR
+    S((Start: Odczyt<br/>GIOŚ / PPP / Sym.)) --> ZT[Weryfikacja Zero Trust<br/>mTLS, RBAC, SHA-256, Ed25519]
+    ZT --> GW1{Kontrakt v1<br/>i podpis OK?}
+    GW1 -- Nie --> DLQ[Temat aqi.dlq.v1<br/>+ zapis incydentu WORM]
+    DLQ --> E1(((Koniec:<br/>Odrzucone)))
+
+    GW1 -- Tak --> K1[Kafka: aqi.raw.v1<br/>klucz city_id:station_id]
+    K1 --> NORM[Normalizacja PM10<br/>aqi.normalized.v1<br/>brak = null, bez interpolacji]
+    NORM --> L1[Detekcja L1<br/>triaż + deduplikacja event_id]
+    L1 --> GW2{Anomalia<br/>L1?}
+
+    GW2 -- Nie --> W1[Zapis audytowy WORM<br/>SHA-256 + Ed25519]
+    W1 --> E2(((Koniec:<br/>Norma)))
+
+    GW2 -- Tak --> L2[Detekcja L2<br/>korelacja 5 miast]
+    L2 --> GW3{Potwierdzona<br/>anomalia?}
+    GW3 -- Nie --> W1
+
+    GW3 -- Tak --> AL[Alert: aqi.detection.events.v1<br/>+ WORM - koniec DD/MTTD]
+    AL --> HITL[Weryfikacja operatora HitL<br/>osobny czas T_HitL]
+    HITL --> W2[Zapis decyzji HitL w WORM<br/>correlation_id]
+    W2 --> E3(((Koniec:<br/>Incydent zamknięty)))

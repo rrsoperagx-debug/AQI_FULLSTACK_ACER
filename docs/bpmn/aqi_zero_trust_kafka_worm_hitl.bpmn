@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  id="Definitions_AQI_ZeroTrust"
+  targetNamespace="http://bpmn.io/schema/bpmn"
+  exporter="BPMN-Generator-AQI-ZT"
+  exporterVersion="2.0">
+
+  <bpmn:collaboration id="Collaboration_AQI_ZT">
+    <bpmn:participant
+      id="Participant_Platform"
+      name="Platforma AQI Zero Trust (Gdańsk, Gdynia, Sopot, Słupsk)"
+      processRef="Process_AQI_ZT" />
+  </bpmn:collaboration>
+
+  <bpmn:process id="Process_AQI_ZT" name="Potok telemetryczny AQI Zero Trust: Kubernetes, Kafka, L1/L2, WORM i HitL" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_1">
+      <bpmn:lane id="Lane_ZT" name="Źródła i Bramka Zero Trust (K8s / mTLS / Ed25519)">
+        <bpmn:flowNodeRef>StartEvent_1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_VerifyZT</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_ZT</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Kafka" name="Apache Kafka (Transport) i Normalizacja PM10">
+        <bpmn:flowNodeRef>Task_PublishRaw</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Normalize</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_DLQ</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_DLQ</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_L1L2" name="Detekcja L1 / L2 i Alertowanie (DD/MTTD poniżej 10 s)">
+        <bpmn:flowNodeRef>Task_L1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_L1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_L2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_L2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Alert</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_WormHitL" name="Magazyn Audytowy WORM i Operator HitL">
+        <bpmn:flowNodeRef>Task_WORM_Normal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_Normal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_HitL</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_WORM_Alert</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_Alert</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="StartEvent_1" name="Odczyt pomiarowy (GIOŚ / PPP / Symulator)">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:serviceTask id="Task_VerifyZT" name="Weryfikacja TLS/mTLS, RBAC/ACL, SHA-256 i Ed25519">
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="Gateway_ZT" name="Podpis i schemat v1 poprawne?">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_ZT_OK</bpmn:outgoing>
+      <bpmn:outgoing>Flow_ZT_Fail</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="Task_PublishRaw" name="Publikacja do aqi.raw.v1 (klucz city_id:station_id)">
+      <bpmn:incoming>Flow_ZT_OK</bpmn:incoming>
+      <bpmn:outgoing>Flow_Raw_Norm</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="Task_Normalize" name="Normalizacja PM10 do aqi.normalized.v1 (null bez interpolacji)">
+      <bpmn:incoming>Flow_Raw_Norm</bpmn:incoming>
+      <bpmn:outgoing>Flow_Norm_L1</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="Task_DLQ" name="Przekierowanie do aqi.dlq.v1 i zapis incydentu w WORM">
+      <bpmn:incoming>Flow_ZT_Fail</bpmn:incoming>
+      <bpmn:outgoing>Flow_DLQ_End</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="EndEvent_DLQ" name="Zdarzenie odrzucone (DLQ + WORM)">
+      <bpmn:incoming>Flow_DLQ_End</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:serviceTask id="Task_L1" name="Triaż L1 (aqi.detections.l1.v1) i deduplikacja po event_id">
+      <bpmn:incoming>Flow_Norm_L1</bpmn:incoming>
+      <bpmn:outgoing>Flow_L1_GW</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="Gateway_L1" name="Podejrzenie anomalii L1?">
+      <bpmn:incoming>Flow_L1_GW</bpmn:incoming>
+      <bpmn:outgoing>Flow_L1_Yes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_L1_No</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="Task_L2" name="Analiza L2 (aqi.detections.l2.v1, korelacja 5 miast)">
+      <bpmn:incoming>Flow_L1_Yes</bpmn:incoming>
+      <bpmn:outgoing>Flow_L2_GW</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="Gateway_L2" name="Potwierdzona anomalia L2?">
+      <bpmn:incoming>Flow_L2_GW</bpmn:incoming>
+      <bpmn:outgoing>Flow_L2_Yes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_L2_No</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="Task_Alert" name="Publikacja alertu (aqi.detection.events.v1) i zapis WORM [koniec DD/MTTD]">
+      <bpmn:incoming>Flow_L2_Yes</bpmn:incoming>
+      <bpmn:outgoing>Flow_Alert_HitL</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="Task_WORM_Normal" name="Niezmienny zapis audytowy WORM (SHA-256, Ed25519, correlation_id)">
+      <bpmn:incoming>Flow_L1_No</bpmn:incoming>
+      <bpmn:incoming>Flow_L2_No</bpmn:incoming>
+      <bpmn:outgoing>Flow_Worm_Normal_End</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="EndEvent_Normal" name="Zapis zakończony (brak alertu)">
+      <bpmn:incoming>Flow_Worm_Normal_End</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:userTask id="Task_HitL" name="Weryfikacja alertu przez operatora HitL [osobny czas T_HitL]">
+      <bpmn:incoming>Flow_Alert_HitL</bpmn:incoming>
+      <bpmn:outgoing>Flow_HitL_Worm</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:serviceTask id="Task_WORM_Alert" name="Zapis decyzji HitL w magazynie WORM (correlation_id)">
+      <bpmn:incoming>Flow_HitL_Worm</bpmn:incoming>
+      <bpmn:outgoing>Flow_Worm_Alert_End</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="EndEvent_Alert" name="Incydent AQI zamknięty audytowo">
+      <bpmn:incoming>Flow_Worm_Alert_End</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_VerifyZT" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_VerifyZT" targetRef="Gateway_ZT" />
+    <bpmn:sequenceFlow id="Flow_ZT_OK" name="Tak" sourceRef="Gateway_ZT" targetRef="Task_PublishRaw" />
+    <bpmn:sequenceFlow id="Flow_ZT_Fail" name="Nie" sourceRef="Gateway_ZT" targetRef="Task_DLQ" />
+    <bpmn:sequenceFlow id="Flow_DLQ_End" sourceRef="Task_DLQ" targetRef="EndEvent_DLQ" />
+    <bpmn:sequenceFlow id="Flow_Raw_Norm" sourceRef="Task_PublishRaw" targetRef="Task_Normalize" />
+    <bpmn:sequenceFlow id="Flow_Norm_L1" sourceRef="Task_Normalize" targetRef="Task_L1" />
+    <bpmn:sequenceFlow id="Flow_L1_GW" sourceRef="Task_L1" targetRef="Gateway_L1" />
+    <bpmn:sequenceFlow id="Flow_L1_No" name="Nie" sourceRef="Gateway_L1" targetRef="Task_WORM_Normal" />
+    <bpmn:sequenceFlow id="Flow_L1_Yes" name="Tak" sourceRef="Gateway_L1" targetRef="Task_L2" />
+    <bpmn:sequenceFlow id="Flow_L2_GW" sourceRef="Task_L2" targetRef="Gateway_L2" />
+    <bpmn:sequenceFlow id="Flow_L2_No" name="Nie" sourceRef="Gateway_L2" targetRef="Task_WORM_Normal" />
+    <bpmn:sequenceFlow id="Flow_L2_Yes" name="Tak" sourceRef="Gateway_L2" targetRef="Task_Alert" />
+    <bpmn:sequenceFlow id="Flow_Worm_Normal_End" sourceRef="Task_WORM_Normal" targetRef="EndEvent_Normal" />
+    <bpmn:sequenceFlow id="Flow_Alert_HitL" sourceRef="Task_Alert" targetRef="Task_HitL" />
+    <bpmn:sequenceFlow id="Flow_HitL_Worm" sourceRef="Task_HitL" targetRef="Task_WORM_Alert" />
+    <bpmn:sequenceFlow id="Flow_Worm_Alert_End" sourceRef="Task_WORM_Alert" targetRef="EndEvent_Alert" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_AQI_ZT">
+    <bpmndi:BPMNPlane id="BPMNPlane_AQI_ZT" bpmnElement="Collaboration_AQI_ZT">
+
+      <bpmndi:BPMNShape id="Shape_Participant_Platform" bpmnElement="Participant_Platform" isHorizontal="true">
+        <dc:Bounds x="120" y="60" width="1640" height="720" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_ZT" bpmnElement="Lane_ZT" isHorizontal="true">
+        <dc:Bounds x="150" y="60" width="1610" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_Kafka" bpmnElement="Lane_Kafka" isHorizontal="true">
+        <dc:Bounds x="150" y="230" width="1610" height="180" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_L1L2" bpmnElement="Lane_L1L2" isHorizontal="true">
+        <dc:Bounds x="150" y="410" width="1610" height="180" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_WormHitL" bpmnElement="Lane_WormHitL" isHorizontal="true">
+        <dc:Bounds x="150" y="590" width="1610" height="190" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_StartEvent_1" bpmnElement="StartEvent_1">
+        <dc:Bounds x="202" y="127" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="176" y="170" width="88" height="40" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_VerifyZT" bpmnElement="Task_VerifyZT">
+        <dc:Bounds x="290" y="105" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Gateway_ZT" bpmnElement="Gateway_ZT" isMarkerVisible="true">
+        <dc:Bounds x="485" y="120" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="466" y="82" width="88" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Task_PublishRaw" bpmnElement="Task_PublishRaw">
+        <dc:Bounds x="440" y="280" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_Normalize" bpmnElement="Task_Normalize">
+        <dc:Bounds x="630" y="280" width="150" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_DLQ" bpmnElement="Task_DLQ">
+        <dc:Bounds x="860" y="280" width="150" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_EndEvent_DLQ" bpmnElement="EndEvent_DLQ">
+        <dc:Bounds x="1072" y="302" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1046" y="345" width="88" height="40" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Task_L1" bpmnElement="Task_L1">
+        <dc:Bounds x="630" y="460" width="150" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Gateway_L1" bpmnElement="Gateway_L1" isMarkerVisible="true">
+        <dc:Bounds x="835" y="475" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="818" y="438" width="84" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_L2" bpmnElement="Task_L2">
+        <dc:Bounds x="945" y="460" width="150" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Gateway_L2" bpmnElement="Gateway_L2" isMarkerVisible="true">
+        <dc:Bounds x="1150" y="475" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1132" y="438" width="86" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_Alert" bpmnElement="Task_Alert">
+        <dc:Bounds x="1260" y="460" width="150" height="80" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Task_WORM_Normal" bpmnElement="Task_WORM_Normal">
+        <dc:Bounds x="780" y="645" width="160" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_EndEvent_Normal" bpmnElement="EndEvent_Normal">
+        <dc:Bounds x="1002" y="667" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="976" y="710" width="88" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_HitL" bpmnElement="Task_HitL">
+        <dc:Bounds x="1260" y="645" width="150" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_WORM_Alert" bpmnElement="Task_WORM_Alert">
+        <dc:Bounds x="1450" y="645" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_EndEvent_Alert" bpmnElement="EndEvent_Alert">
+        <dc:Bounds x="1652" y="667" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1626" y="710" width="88" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_1" bpmnElement="Flow_1">
+        <di:waypoint x="238" y="145" />
+        <di:waypoint x="290" y="145" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_2" bpmnElement="Flow_2">
+        <di:waypoint x="430" y="145" />
+        <di:waypoint x="485" y="145" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_ZT_OK" bpmnElement="Flow_ZT_OK">
+        <di:waypoint x="510" y="170" />
+        <di:waypoint x="510" y="280" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="516" y="210" width="22" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_ZT_Fail" bpmnElement="Flow_ZT_Fail">
+        <di:waypoint x="535" y="145" />
+        <di:waypoint x="935" y="145" />
+        <di:waypoint x="935" y="280" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="720" y="127" width="20" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_DLQ_End" bpmnElement="Flow_DLQ_End">
+        <di:waypoint x="1010" y="320" />
+        <di:waypoint x="1072" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Raw_Norm" bpmnElement="Flow_Raw_Norm">
+        <di:waypoint x="580" y="320" />
+        <di:waypoint x="630" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Norm_L1" bpmnElement="Flow_Norm_L1">
+        <di:waypoint x="705" y="360" />
+        <di:waypoint x="705" y="460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_L1_GW" bpmnElement="Flow_L1_GW">
+        <di:waypoint x="780" y="500" />
+        <di:waypoint x="835" y="500" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_L1_No" bpmnElement="Flow_L1_No">
+        <di:waypoint x="860" y="525" />
+        <di:waypoint x="860" y="645" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="866" y="560" width="20" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_L1_Yes" bpmnElement="Flow_L1_Yes">
+        <di:waypoint x="885" y="500" />
+        <di:waypoint x="945" y="500" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="904" y="482" width="22" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_L2_GW" bpmnElement="Flow_L2_GW">
+        <di:waypoint x="1095" y="500" />
+        <di:waypoint x="1150" y="500" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_L2_No" bpmnElement="Flow_L2_No">
+        <di:waypoint x="1175" y="525" />
+        <di:waypoint x="1175" y="615" />
+        <di:waypoint x="890" y="615" />
+        <di:waypoint x="890" y="645" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1181" y="560" width="20" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_L2_Yes" bpmnElement="Flow_L2_Yes">
+        <di:waypoint x="1200" y="500" />
+        <di:waypoint x="1260" y="500" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1219" y="482" width="22" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Worm_Normal_End" bpmnElement="Flow_Worm_Normal_End">
+        <di:waypoint x="940" y="685" />
+        <di:waypoint x="1002" y="685" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Alert_HitL" bpmnElement="Flow_Alert_HitL">
+        <di:waypoint x="1335" y="540" />
+        <di:waypoint x="1335" y="645" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_HitL_Worm" bpmnElement="Flow_HitL_Worm">
+        <di:waypoint x="1410" y="685" />
+        <di:waypoint x="1450" y="685" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Worm_Alert_End" bpmnElement="Flow_Worm_Alert_End">
+        <di:waypoint x="1590" y="685" />
+        <di:waypoint x="1652" y="685" />
+      </bpmndi:BPMNEdge>
+
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
