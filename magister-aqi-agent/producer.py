@@ -11,7 +11,7 @@ from signing import sign_event
 from schemas import validate_event
 
 
-def make_event(pm10_ug_m3: float | None = None) -> dict:
+def make_event(pm10_ug_m3: float | None = None, neighbour_median_pm10_ug_m3: float | None = None) -> dict:
     now = datetime.now(UTC).isoformat()
     event = {
         "event_id": str(uuid.uuid4()),
@@ -27,7 +27,8 @@ def make_event(pm10_ug_m3: float | None = None) -> dict:
         "is_simulation": True,
         "payload": {
             "pm10_ug_m3": pm10_ug_m3,
-            "neighbour_status": "UNKNOWN" if pm10_ug_m3 is None else "OK",
+            "neighbour_status": "UNKNOWN" if pm10_ug_m3 is None or neighbour_median_pm10_ug_m3 is None else "OK",
+            "neighbour_median_pm10_ug_m3": neighbour_median_pm10_ug_m3,
             "is_simulation": True,
         },
     }

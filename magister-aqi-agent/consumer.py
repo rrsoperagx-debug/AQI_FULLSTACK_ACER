@@ -25,6 +25,7 @@ def process_event(event: dict, graph) -> dict:
             "station_id": event["station_id"],
             "pm10_ug_m3": payload.get("pm10_ug_m3"),
             "neighbour_status": payload.get("neighbour_status", "UNKNOWN"),
+            "neighbour_median_pm10_ug_m3": payload.get("neighbour_median_pm10_ug_m3"),
             "classification": "",
             "use_llm": False,
             "llm_description": "",
